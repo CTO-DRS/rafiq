@@ -9,7 +9,7 @@ const store = {
   set(k, v) { localStorage.setItem('rafiq.' + k, JSON.stringify(v)); }
 };
 const S = {
-  settings: store.get('settings', { apiKey: '', model: 'gemini-2.5-flash', customModel: '', userName: '', extraPrompt: '', speak: false }),
+  settings: Object.assign({ apiKey: '', model: 'gemini-2.5-flash', customModel: '', userName: '', extraPrompt: '', speak: false, theme: 'auto', webMode: false }, store.get('settings', {})),
   chats: store.get('chats', []),
   tasks: store.get('tasks', []),
   notes: store.get('notes', []),
@@ -37,7 +37,12 @@ const TOOLS = [
   { name: 'search_notes', description: 'ابحث في ملاحظات المستخدم (اتركه فارغاً لعرضها كلها).', parameters: { type: 'object', properties: { query: { type: 'string' } } } },
   { name: 'open_link', description: 'افتح رابطاً للمستخدم في تبويب جديد (خرائط، بحث، موقع، واتساب، بريد).', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } }
 ];
-const TOOL_LABEL = { web_search: '🔎 يبحث', get_datetime: '🕒 الوقت', calculate: '🧮 يحسب', remember: '🧠 حفظ في الذاكرة', forget: '🧠 حذف من الذاكرة', add_task: '✅ مهمة جديدة', list_tasks: '✅ المهام', complete_task: '✅ تحديث مهمة', set_reminder: '⏰ تذكير', list_reminders: '⏰ التذكيرات', save_note: '📝 ملاحظة', search_notes: '📝 الملاحظات', open_link: '🔗 فتح رابط' };
+const TOOL_META = {
+  web_search: ['globe', 'البحث في الويب', a => a.query], get_datetime: ['clock', 'معرفة الوقت'], calculate: ['calc', 'حساب', a => a.expression],
+  remember: ['brain', 'حفظ في الذاكرة', a => a.fact], forget: ['brain', 'حذف من الذاكرة'], add_task: ['check', 'إضافة مهمة', a => a.title],
+  list_tasks: ['check', 'قراءة المهام'], complete_task: ['check', 'تحديث مهمة'], set_reminder: ['bell', 'ضبط تذكير', a => a.text],
+  list_reminders: ['bell', 'قراءة التذكيرات'], save_note: ['note', 'حفظ ملاحظة', a => a.title], search_notes: ['note', 'البحث في الملاحظات', a => a.query], open_link: ['link', 'فتح رابط', a => a.url]
+};
 
 async function runTool(name, a, ctx) {
   switch (name) {
@@ -90,7 +95,7 @@ function askNotify() { if ('Notification' in window && Notification.permission =
 function fire(r) {
   S.reminders = S.reminders.filter(x => x.id !== r.id); save('reminders');
   const show = () => navigator.serviceWorker?.ready.then(reg => reg.showNotification('⏰ رفيق يذكّرك', { body: r.text, icon: 'icon-192.png', badge: 'icon-192.png', vibrate: [200, 100, 200] })).catch(() => new Notification('⏰ رفيق يذكّرك', { body: r.text }));
-  if ('Notification' in window && Notification.permission === 'granted') show(); else alert('⏰ ' + r.text);
+  if ('Notification' in window && Notification.permission === 'granted') show(); toast('تذكير: ' + r.text, 6000);
 }
 function schedule(r) { const ms = r.when - Date.now(); if (ms <= 0) return fire(r); setTimeout(() => fire(r), Math.min(ms, 2147000000)); }
 
@@ -111,7 +116,8 @@ ${S.settings.userName ? 'اسم المستخدم: ' + S.settings.userName : ''}
 ${mem}
 مهامه المفتوحة:
 ${tasks}
-${S.settings.extraPrompt ? 'تعليمات المستخدم الإضافية: ' + S.settings.extraPrompt : ''}`;
+${S.settings.extraPrompt ? 'تعليمات المستخدم الإضافية: ' + S.settings.extraPrompt : ''}
+${S.settings.webMode ? 'وضع البحث مفعّل: ابحث في الويب بـ web_search قبل أن تجيب.' : ''}`;
 }
 
 /* ---------- الاتصال بـ Gemini مع تدفق الرد وحلقة الوكيل ---------- */
@@ -142,23 +148,77 @@ async function streamTurn(contents, onText) {
   return parts;
 }
 
-async function send(text) {
+
+/* ---------- الأيقونات ---------- */
+const I = {
+  logo: '<svg viewBox="0 0 32 32" style="stroke:none"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#0ea5e9"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="9" fill="url(#lg)"/><path d="M16 8.5c.6 3.9 3.6 6.9 7.5 7.5-3.9.6-6.9 3.6-7.5 7.5-.6-3.9-3.6-6.9-7.5-7.5 3.9-.6 6.9-3.6 7.5-7.5z" fill="#fff"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
+  note: '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>',
+  brain: '<svg viewBox="0 0 24 24"><path d="M9.5 3A2.5 2.5 0 0 0 7 5.5v.2A3 3 0 0 0 4.6 10a3 3 0 0 0 .9 5.2A3 3 0 0 0 9 19.8 2.5 2.5 0 0 0 12 21V4.5A2.5 2.5 0 0 0 9.5 3zM14.5 3A2.5 2.5 0 0 1 17 5.5v.2a3 3 0 0 1 2.4 4.3 3 3 0 0 1-.9 5.2 3 3 0 0 1-3.5 4.6A2.5 2.5 0 0 1 12 21"/></svg>',
+  settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
+  sidebar: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>',
+  chev: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  volume: '<svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+  moon: '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>',
+  sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>',
+  pen: '<svg viewBox="0 0 24 24"><path d="m12 19 7-7 3 3-7 7z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18z"/><path d="m2 2 7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg>',
+  clip: '<svg viewBox="0 0 24 24"><path d="m21.4 11-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>',
+  redo: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16M3 21v-5h5"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  calc: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg>',
+  link: '<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
+  file: '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
+  loader: '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>',
+  alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>'
+};
+const icon = n => I[n] || '';
+const paintIcons = (root = document) => root.querySelectorAll('[data-i]').forEach(e => { if (!e.dataset.done) { e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)); e.dataset.done = 1; } });
+
+const MODELS = [
+  ['gemini-2.5-flash', 'Gemini 2.5 Flash', 'سريع وذكي — موصى به'],
+  ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash-Lite', 'الأسرع وأعلى حد مجاني'],
+  ['gemini-2.5-pro', 'Gemini 2.5 Pro', 'الأذكى للمهام المعقدة'],
+  ['custom', 'نموذج آخر', 'اكتب اسم أي نموذج Gemini']
+];
+const modelTitle = () => (MODELS.find(m => m[0] === S.settings.model) || [])[1] === 'نموذج آخر' ? (S.settings.customModel || 'مخصص') : (MODELS.find(m => m[0] === S.settings.model) || [, 'Gemini'])[1];
+
+let toastT;
+function toast(t, ms = 2200) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, ms); }
+
+/* ---------- الإرسال وحلقة الوكيل ---------- */
+async function send(text, opts = {}) {
   if (S.busy) return;
-  if (!S.settings.apiKey) { openSettings(); return; }
+  if (!S.settings.apiKey) { openSettings(); toast('أضف مفتاح Gemini أولاً'); return; }
   if (!text.trim() && !S.attachments.length) return;
-  if (!S.current) newChat();
+  if (!S.current) newChat(true);
   const chat = S.current;
-  const userParts = [];
-  for (const a of S.attachments) userParts.push({ inlineData: { mimeType: a.mime, data: a.data } });
-  if (text.trim()) userParts.push({ text });
-  chat.contents.push({ role: 'user', parts: userParts });
-  chat.view.push({ role: 'user', text, images: S.attachments.filter(a => a.mime.startsWith('image/')).map(a => `data:${a.mime};base64,${a.data}`), files: S.attachments.filter(a => !a.mime.startsWith('image/')).map(a => a.name) });
-  if (chat.title === 'محادثة جديدة' && text) chat.title = text.slice(0, 40);
-  S.attachments = []; renderAttach();
+  if (!opts.retry) {
+    const userParts = [];
+    for (const a of S.attachments) userParts.push({ inlineData: { mimeType: a.mime, data: a.data } });
+    if (text.trim()) userParts.push({ text });
+    chat.contents.push({ role: 'user', parts: userParts });
+    chat.view.push({ role: 'user', text, images: S.attachments.filter(a => a.mime.startsWith('image/')).map(a => `data:${a.mime};base64,${a.data}`), files: S.attachments.filter(a => !a.mime.startsWith('image/')).map(a => a.name) });
+    if (chat.title === 'محادثة جديدة' && text) chat.title = text.replace(/\s+/g, ' ').slice(0, 48);
+    S.attachments = []; renderAttach();
+  }
   renderMessages(); persistChat();
 
   S.busy = true; S.abort = new AbortController(); setSendState();
-  const view = { role: 'bot', text: '', tools: [], sources: [] };
+  const view = { role: 'bot', text: '', steps: [], sources: [] };
   chat.view.push(view);
   const el = addBot(view, true);
   const ctx = { sources: view.sources };
@@ -170,208 +230,305 @@ async function send(text) {
       if (!calls.length) break;
       const responses = [];
       for (const c of calls) {
-        const { name, args } = c.functionCall;
-        view.tools.push(TOOL_LABEL[name] || name); paintBot(el, view, true);
-        let res; try { res = await runTool(name, args || {}, ctx); } catch (e) { res = { error: e.message }; }
+        const { name, args = {} } = c.functionCall;
+        const meta = TOOL_META[name] || ['settings', name];
+        const st = { icon: meta[0], label: meta[1], detail: meta[2] ? String(meta[2](args) || '') : '', run: true };
+        view.steps.push(st); paintBot(el, view, true);
+        let res; try { res = await runTool(name, args, ctx); } catch (e) { res = { error: e.message }; }
+        st.run = false; paintBot(el, view, true);
         responses.push({ functionResponse: { name, response: res } });
       }
       chat.contents.push({ role: 'user', parts: responses });
-      if (view.text) view.text += '\n\n';
+      if (view.text && !view.text.endsWith('\n')) view.text += '\n\n';
     }
   } catch (e) {
-    if (e.name !== 'AbortError') view.error = friendlyError(e.message);
+    if (e.name !== 'AbortError') { view.error = friendlyError(e.message); chat.contents.pop(); }
   }
   S.busy = false; S.abort = null; setSendState();
   paintBot(el, view, false); persistChat();
   if (S.settings.speak && view.text) speak(view.text);
 }
-
+function retryLast() {
+  const c = S.current; if (!c) return;
+  while (c.view.length && c.view[c.view.length - 1].role === 'bot') c.view.pop();
+  while (c.contents.length && c.contents[c.contents.length - 1].role !== 'user') c.contents.pop();
+  // أزل ردود الأدوات المعلّقة حتى نصل لرسالة المستخدم الأصلية
+  while (c.contents.length && c.contents[c.contents.length - 1].parts.some(p => p.functionResponse)) { c.contents.pop(); while (c.contents.length && c.contents[c.contents.length - 1].role === 'model') c.contents.pop(); }
+  send(' ', { retry: true });
+}
 function friendlyError(m) {
   if (/API key not valid|API_KEY_INVALID/i.test(m)) return 'مفتاح Gemini غير صحيح. افتح الإعدادات وتأكد منه.';
-  if (/quota|RESOURCE_EXHAUSTED|429/i.test(m)) return 'وصلت للحد المجاني المؤقت. انتظر دقيقة أو جرّب نموذج Flash-Lite.';
-  if (/Failed to fetch|NetworkError/i.test(m)) return 'لا يوجد اتصال بالإنترنت.';
+  if (/quota|RESOURCE_EXHAUSTED|429/i.test(m)) return 'وصلت للحد المجاني المؤقت. انتظر دقيقة أو اختر Flash-Lite.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'تعذّر الاتصال. تحقّق من الإنترنت.';
+  if (/not found|is not supported/i.test(m)) return 'النموذج غير متاح لمفتاحك. اختر نموذجاً آخر من الأعلى.';
   return 'حدث خطأ: ' + m;
 }
 
 /* ---------- المحادثات ---------- */
-function newChat() {
+function newChat(silent) {
+  if (S.current && !S.current.view.length) { if (!silent) { renderMessages(); closeSide(); $('#input').focus(); } return; }
   S.current = { id: uid(), title: 'محادثة جديدة', contents: [], view: [], at: Date.now() };
-  S.chats.unshift(S.current); persistChat(); renderMessages(); renderPanel(); closeSide();
+  S.chats.unshift(S.current); renderMessages(); renderPanel(); closeSide();
+  if (!silent) $('#input').focus();
 }
 function persistChat() {
-  if (S.current) { S.current.at = Date.now(); }
-  // نحذف بيانات الصور الثقيلة من السجل المحفوظ للحفاظ على المساحة
-  const slim = S.chats.slice(0, 100).map(c => ({ ...c, contents: c.contents.map(m => ({ ...m, parts: m.parts.map(p => p.inlineData ? { text: '[مرفق]' } : p) })), view: c.view.map(v => ({ ...v, images: (v.images || []).map(i => i.length > 400000 ? '' : i) })) }));
-  try { store.set('chats', slim); } catch { store.set('chats', slim.slice(0, 20)); }
-  $('#chatTitle').textContent = S.current?.title || 'محادثة جديدة';
+  if (S.current) S.current.at = Date.now();
+  S.chats.sort((a, b) => b.at - a.at);
+  const slim = S.chats.filter(c => c.view.length).slice(0, 150).map(c => ({ ...c, contents: c.contents.map(m => ({ ...m, parts: m.parts.map(p => p.inlineData ? { text: '[مرفق]' } : p) })), view: c.view.map(v => ({ ...v, images: (v.images || []).map(i => i.length > 300000 ? '' : i) })) }));
+  try { store.set('chats', slim); } catch { store.set('chats', slim.slice(0, 25)); }
   if (S.panel === 'chats') renderPanel();
 }
 function openChat(id) { S.current = S.chats.find(c => c.id === id); renderMessages(); renderPanel(); closeSide(); }
 
-/* ---------- العرض ---------- */
-function esc(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function md(src) {
-  const blocks = []; let s = esc(src).replace(/```(\w*)\n?([\s\S]*?)```/g, (_, l, c) => { blocks.push(`<pre><code>${c}</code></pre>`); return `\u0000${blocks.length - 1}\u0000`; });
-  s = s.replace(/`([^`]+)`/g, '<code>$1</code>')
+/* ---------- Markdown ---------- */
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function inline(s) {
+  return s.replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>')
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    .replace(/(^|\s)(https?:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+}
+function md(src) {
+  const blocks = [];
+  let s = esc(src).replace(/```([\w+-]*)\n?([\s\S]*?)(```|$)/g, (_, l, c) => { blocks.push(`<div class="code"><header><span>${l || 'code'}</span><button data-copy>${icon('copy')}نسخ</button></header><pre><code>${c.replace(/\n$/, '')}</code></pre></div>`); return `\u0000${blocks.length - 1}\u0000`; });
   const lines = s.split('\n'), out = []; let list = null, table = [];
-  const flushT = () => { if (table.length) { const rows = table.filter(r => !/^\|?\s*:?-+/.test(r)); out.push('<table>' + rows.map((r, i) => '<tr>' + r.replace(/^\||\|$/g, '').split('|').map(c => i ? `<td>${c.trim()}</td>` : `<th>${c.trim()}</th>`).join('') + '</tr>').join('') + '</table>'); table = []; } };
+  const flushT = () => { if (!table.length) return; const rows = table.filter(r => !/^\|?[\s:|-]+\|?$/.test(r)); out.push('<div class="tbl"><table>' + rows.map((r, i) => '<tr>' + r.replace(/^\||\|$/g, '').split('|').map(c => i ? `<td>${inline(c.trim())}</td>` : `<th>${inline(c.trim())}</th>`).join('') + '</tr>').join('') + '</table></div>'); table = []; };
+  const closeL = () => { if (list) { out.push(`</${list}>`); list = null; } };
   for (const ln of lines) {
-    if (/^\s*\|.*\|\s*$/.test(ln)) { table.push(ln.trim()); continue; } else flushT();
+    if (/^\s*\|.*\|\s*$/.test(ln)) { closeL(); table.push(ln.trim()); continue; } else flushT();
     let m;
-    if ((m = ln.match(/^\s*[-*•]\s+(.*)/))) { if (list !== 'ul') { if (list) out.push(`</${list}>`); out.push('<ul>'); list = 'ul'; } out.push(`<li>${m[1]}</li>`); continue; }
-    if ((m = ln.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== 'ol') { if (list) out.push(`</${list}>`); out.push('<ol>'); list = 'ol'; } out.push(`<li>${m[1]}</li>`); continue; }
-    if (list) { out.push(`</${list}>`); list = null; }
-    if ((m = ln.match(/^(#{1,3})\s+(.*)/))) { out.push(`<h${m[1].length + 1}>${m[2]}</h${m[1].length + 1}>`); continue; }
-    if (ln.trim()) out.push(`<p>${ln}</p>`);
+    if ((m = ln.match(/^\s*[-*•]\s+(.*)/))) { if (list !== 'ul') { closeL(); out.push('<ul>'); list = 'ul'; } out.push(`<li>${inline(m[1])}</li>`); continue; }
+    if ((m = ln.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== 'ol') { closeL(); out.push('<ol>'); list = 'ol'; } out.push(`<li>${inline(m[1])}</li>`); continue; }
+    closeL();
+    if ((m = ln.match(/^(#{1,4})\s+(.*)/))) { const h = Math.min(m[1].length + 1, 4); out.push(`<h${h}>${inline(m[2])}</h${h}>`); continue; }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { out.push('<hr>'); continue; }
+    if ((m = ln.match(/^&gt;\s?(.*)/))) { out.push(`<blockquote>${inline(m[1])}</blockquote>`); continue; }
+    if (ln.trim()) out.push(`<p>${inline(ln)}</p>`);
   }
-  flushT(); if (list) out.push(`</${list}>`);
-  return out.join('').replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[i]);
+  flushT(); closeL();
+  return out.join('').replace(/<p>\u0000(\d+)\u0000<\/p>|\u0000(\d+)\u0000/g, (_, a, b) => blocks[a ?? b]);
+}
+
+/* ---------- العرض ---------- */
+function greet() {
+  const h = new Date().getHours(), n = S.settings.userName ? '، ' + S.settings.userName : '';
+  return (h < 5 ? 'سهرة سعيدة' : h < 12 ? 'صباح الخير' : h < 17 ? 'مساء النور' : 'مساء الخير') + n;
 }
 function renderMessages() {
   const box = $('#messages'); box.innerHTML = '';
   const v = S.current?.view || [];
-  $('#welcome').classList.toggle('hidden', v.length > 0);
-  $('#chatTitle').textContent = S.current?.title || 'محادثة جديدة';
+  $('#welcome').hidden = v.length > 0;
+  $('#greet').textContent = greet();
   for (const m of v) {
     if (m.role === 'user') {
-      const d = document.createElement('div'); d.className = 'msg user'; d.textContent = m.text;
-      (m.images || []).filter(Boolean).forEach(src => { const i = new Image(); i.src = src; i.className = 'att'; d.appendChild(i); });
-      (m.files || []).forEach(f => { const s = document.createElement('div'); s.className = 'tool'; s.textContent = '📄 ' + f; d.appendChild(s); });
+      const d = document.createElement('div'); d.className = 'm u';
+      const imgs = (m.images || []).filter(Boolean), files = m.files || [];
+      if (imgs.length || files.length) d.insertAdjacentHTML('beforeend', `<div class="att">${imgs.map(s => `<img src="${s}" alt="">`).join('')}${files.map(f => `<span class="file">${icon('file')}${esc(f)}</span>`).join('')}</div>`);
+      d.appendChild(document.createTextNode(m.text.trim()));
       box.appendChild(d);
     } else addBot(m, false);
   }
-  box.scrollTop = box.scrollHeight;
+  const sc = $('#scroll'); sc.scrollTop = sc.scrollHeight;
 }
-function addBot(view, live) { const d = document.createElement('div'); d.className = 'msg bot'; $('#messages').appendChild(d); $('#welcome').classList.add('hidden'); paintBot(d, view, live); return d; }
+function addBot(view, live) {
+  const d = document.createElement('div'); d.className = 'm b';
+  d.innerHTML = `<div class="av">${icon('logo')}</div><div class="c"></div>`;
+  $('#messages').appendChild(d); $('#welcome').hidden = true; paintBot(d, view, live); return d;
+}
+function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } }
 function paintBot(d, v, live) {
-  const tools = v.tools?.length ? v.tools.map(t => `<span class="tool">${t}</span>`).join(' ') : '';
-  const src = v.sources?.length ? `<div class="sources">${[...new Map(v.sources.map(s => [s.url, s])).values()].slice(0, 6).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || 'مصدر')}</a>`).join('')}</div>` : '';
-  const body = v.text ? md(v.text) : (live ? '<div class="typing"><i></i><i></i><i></i></div>' : '');
-  const err = v.error ? `<div class="err">${esc(v.error)}</div>` : '';
-  const act = !live && v.text ? `<div class="actions"><button data-a="copy" title="نسخ">📋</button><button data-a="speak" title="استمع">🔊</button></div>` : '';
-  d.innerHTML = `${tools}<div class="body">${body}</div>${src}${err}${act}`;
-  d.querySelectorAll('.actions button').forEach(b => b.onclick = () => b.dataset.a === 'copy' ? navigator.clipboard.writeText(v.text) : speak(v.text));
-  const box = $('#messages'); if (box.scrollHeight - box.scrollTop - box.clientHeight < 200) box.scrollTop = box.scrollHeight;
+  const c = d.querySelector('.c');
+  const steps = v.steps?.length ? `<div class="steps">${v.steps.map(s => `<div class="step ${s.run ? 'run' : ''}">${icon(s.run ? 'loader' : s.icon)}<span>${esc(s.label)}</span>${s.detail ? `<span class="q">· ${esc(s.detail)}</span>` : ''}</div>`).join('')}</div>` : '';
+  const uniq = [...new Map((v.sources || []).map(s => [s.url, s])).values()].slice(0, 8);
+  const src = uniq.length && !live ? `<div class="srcs">${uniq.map(s => { const h = s.title && s.title.includes('.') ? s.title : host(s.url); return `<a href="${esc(s.url)}" target="_blank" rel="noopener"><img src="https://www.google.com/s2/favicons?domain=${esc(h)}&sz=32" alt=""><span>${esc(h || 'مصدر')}</span></a>`; }).join('')}</div>` : '';
+  let body = '';
+  if (v.text) body = `<div class="md">${md(v.text)}${live ? '<span class="cursor"></span>' : ''}</div>`;
+  else if (live && !v.steps?.length) body = `<div class="thinking"><span><i></i><i></i><i></i></span>يفكّر…</div>`;
+  else if (live) body = `<div class="thinking"><span><i></i><i></i><i></i></span>يعمل…</div>`;
+  const err = v.error ? `<div class="err">${icon('alert')}<span>${esc(v.error)}</span><button data-retry>إعادة المحاولة</button></div>` : '';
+  const act = !live && v.text ? `<div class="acts"><button data-a="copy" title="نسخ">${icon('copy')}</button><button data-a="speak" title="استمع">${icon('volume')}</button><button data-a="redo" title="إعادة التوليد">${icon('redo')}</button></div>` : '';
+  c.innerHTML = steps + body + src + err + act;
+  c.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    if (b.dataset.a === 'copy') { navigator.clipboard.writeText(v.text); toast('تم النسخ'); }
+    else if (b.dataset.a === 'speak') speak(v.text);
+    else if (!S.busy) retryLast();
+  });
+  c.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.closest('.code').querySelector('code').textContent); toast('تم نسخ الكود'); });
+  c.querySelector('[data-retry]')?.addEventListener('click', () => !S.busy && retryLast());
+  const sc = $('#scroll'); if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 240) sc.scrollTop = sc.scrollHeight;
 }
-function setSendState() { const b = $('#sendBtn'); b.textContent = S.busy ? '■' : '➤'; b.classList.toggle('stop', S.busy); }
+function setSendState() {
+  const b = $('#sendBtn'); b.innerHTML = icon(S.busy ? 'stop' : 'up'); b.classList.toggle('stop', S.busy);
+  b.disabled = !S.busy && !$('#input').value.trim() && !S.attachments.length;
+}
 
+function dayGroup(t) {
+  const d = new Date(t), now = new Date(), y = new Date(now - 864e5);
+  if (d.toDateString() === now.toDateString()) return 'اليوم';
+  if (d.toDateString() === y.toDateString()) return 'أمس';
+  if (now - d < 7 * 864e5) return 'آخر 7 أيام';
+  if (now - d < 30 * 864e5) return 'آخر 30 يوماً';
+  return 'أقدم';
+}
+function emptyState(ic, t) { return `<div class="empty">${icon(ic)}<span>${t}</span></div>`; }
 function renderPanel() {
-  const p = $('#panel'); document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.panel === S.panel));
-  const fmt = t => new Date(t).toLocaleDateString('ar-SA-u-nu-latn', { month: 'short', day: 'numeric' });
+  const p = $('#panel'), q = ($('#searchBox').value || '').trim();
+  document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.panel === S.panel));
+  const has = s => !q || String(s).includes(q);
   let h = '';
   if (S.panel === 'chats') {
-    h = S.chats.length ? S.chats.map(c => `<div class="item ${c === S.current ? 'active' : ''}" data-open="${c.id}"><span class="grow">${esc(c.title)}</span><span class="sub">${fmt(c.at)}</span><button class="x" data-delchat="${c.id}">✕</button></div>`).join('') : '<div class="empty">لا توجد محادثات بعد</div>';
+    const list = S.chats.filter(c => c.view.length && (has(c.title) || c.view.some(v => has(v.text || ''))));
+    let g = '';
+    for (const c of list) { const gg = dayGroup(c.at); if (gg !== g) { h += `<div class="grp">${gg}</div>`; g = gg; } h += `<div class="row ${c === S.current ? 'on' : ''}" data-open="${c.id}"><span class="t">${esc(c.title)}</span><button class="del" data-delchat="${c.id}" title="حذف">${icon('trash')}</button></div>`; }
+    if (!list.length) h = emptyState('chat', q ? 'لا نتائج' : 'محادثاتك ستظهر هنا');
   } else if (S.panel === 'tasks') {
-    h = `<form class="addrow" data-add="task"><input placeholder="مهمة جديدة…"><button class="ghost">＋</button></form>` + (S.tasks.length ? S.tasks.map(t => `<div class="item ${t.done ? 'done' : ''}"><input type="checkbox" data-toggle="${t.id}" ${t.done ? 'checked' : ''}><span class="grow">${esc(t.title)}${t.due ? `<div class="sub">${esc(t.due)}</div>` : ''}</span><button class="x" data-deltask="${t.id}">✕</button></div>`).join('') : '<div class="empty">لا مهام. قل لرفيق: أضف مهمة…</div>')
-      + (S.reminders.length ? '<div class="sub" style="margin-top:10px">⏰ التذكيرات القادمة</div>' + S.reminders.map(r => `<div class="item"><span class="grow">${esc(r.text)}<div class="sub">${new Date(r.when).toLocaleString('ar-SA-u-nu-latn')}</div></span><button class="x" data-delrem="${r.id}">✕</button></div>`).join('') : '');
+    const open = S.tasks.filter(t => !t.done && has(t.title)), done = S.tasks.filter(t => t.done && has(t.title));
+    const row = t => `<div class="row ${t.done ? 'done' : ''}"><button class="cb" data-toggle="${t.id}">${icon('check')}</button><span class="t">${esc(t.title)}${t.due ? `<div class="s">${esc(t.due)}</div>` : ''}</span><button class="del" data-deltask="${t.id}">${icon('trash')}</button></div>`;
+    h = `<form class="add" data-add="task"><input placeholder="أضف مهمة…"><button>${icon('plus')}</button></form>`;
+    if (S.reminders.length) h += `<div class="grp">التذكيرات القادمة</div>` + S.reminders.sort((a, b) => a.when - b.when).map(r => `<div class="row"><span class="cb" style="border:0;color:var(--acc)">${icon('bell')}</span><span class="t">${esc(r.text)}<div class="s">${new Date(r.when).toLocaleString('ar-SA-u-nu-latn', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</div></span><button class="del" data-delrem="${r.id}">${icon('trash')}</button></div>`).join('');
+    h += open.length ? `<div class="grp">قيد التنفيذ · ${open.length}</div>` + open.map(row).join('') : (S.reminders.length ? '' : emptyState('check', 'لا مهام. اكتبها هنا أو اطلبها من رفيق'));
+    if (done.length) h += `<div class="grp">منجزة · ${done.length}</div>` + done.map(row).join('');
   } else if (S.panel === 'notes') {
-    h = S.notes.length ? S.notes.map(n => `<details class="item" style="display:block"><summary class="grow">📝 ${esc(n.title)}</summary><div class="body" style="white-space:pre-wrap;font-size:14px;margin-top:6px">${esc(n.content)}</div><button class="x" data-delnote="${n.id}">حذف</button></details>`).join('') : '<div class="empty">لا ملاحظات. قل لرفيق: احفظ ملاحظة…</div>';
+    const list = S.notes.filter(n => has(n.title + n.content));
+    h = list.length ? list.map(n => `<div class="note"><button class="del" data-delnote="${n.id}">${icon('trash')}</button><b>${esc(n.title)}</b><p>${esc(n.content)}</p></div>`).join('') : emptyState('note', 'اطلب من رفيق حفظ ملاحظة أو مسودة');
   } else {
-    h = `<form class="addrow" data-add="mem"><input placeholder="معلومة يتذكّرها رفيق…"><button class="ghost">＋</button></form>` + (S.memory.length ? S.memory.map(m => `<div class="item"><span class="grow" style="white-space:normal">🧠 ${esc(m.fact)}</span><button class="x" data-delmem="${m.id}">✕</button></div>`).join('') : '<div class="empty">رفيق يحفظ هنا ما يعرفه عنك تلقائياً.</div>');
+    const list = S.memory.filter(m => has(m.fact));
+    h = `<form class="add" data-add="mem"><input placeholder="معلومة يتذكّرها رفيق…"><button>${icon('plus')}</button></form>` + (list.length ? list.map(m => `<div class="row"><span class="t" style="white-space:normal">${esc(m.fact)}</span><button class="del" data-delmem="${m.id}">${icon('trash')}</button></div>`).join('') : emptyState('brain', 'رفيق يحفظ هنا ما يعرفه عنك تلقائياً'));
   }
   p.innerHTML = h;
 }
 $('#panel').addEventListener('click', e => {
-  const t = e.target, d = t.dataset;
+  const t = e.target.closest('button,[data-open]'); if (!t) return; const d = t.dataset;
   if (d.delchat) { e.stopPropagation(); S.chats = S.chats.filter(c => c.id !== d.delchat); if (S.current?.id === d.delchat) { S.current = null; renderMessages(); } persistChat(); renderPanel(); return; }
+  if (d.open) return openChat(d.open);
   if (d.deltask) { S.tasks = S.tasks.filter(x => x.id !== d.deltask); save('tasks'); }
-  if (d.toggle) { const x = S.tasks.find(x => x.id === d.toggle); x.done = t.checked; save('tasks'); }
+  if (d.toggle) { const x = S.tasks.find(x => x.id === d.toggle); x.done = !x.done; save('tasks'); }
   if (d.delrem) { S.reminders = S.reminders.filter(x => x.id !== d.delrem); save('reminders'); }
   if (d.delnote) { S.notes = S.notes.filter(x => x.id !== d.delnote); save('notes'); }
   if (d.delmem) { S.memory = S.memory.filter(x => x.id !== d.delmem); save('memory'); }
-  const open = t.closest('[data-open]'); if (open) return openChat(open.dataset.open);
-  if (d.deltask || d.toggle || d.delrem || d.delnote || d.delmem) renderPanel();
-});
-$('#panel').addEventListener('submit', e => {
-  e.preventDefault(); const f = e.target, v = f.querySelector('input').value.trim(); if (!v) return;
-  if (f.dataset.add === 'task') { S.tasks.unshift({ id: uid(), title: v, due: '', done: false, at: Date.now() }); save('tasks'); }
-  else { S.memory.push({ id: uid(), fact: v, at: Date.now() }); save('memory'); }
   renderPanel();
 });
-document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.panel = b.dataset.panel; renderPanel(); });
+$('#panel').addEventListener('submit', e => {
+  e.preventDefault(); const f = e.target, inp = f.querySelector('input'), v = inp.value.trim(); if (!v) return;
+  if (f.dataset.add === 'task') { S.tasks.unshift({ id: uid(), title: v, due: '', done: false, at: Date.now() }); save('tasks'); }
+  else { S.memory.push({ id: uid(), fact: v, at: Date.now() }); save('memory'); }
+  renderPanel(); $('#panel input')?.focus();
+});
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { S.panel = b.dataset.panel; renderPanel(); });
+$('#searchBox').oninput = renderPanel;
 
 /* ---------- المرفقات ---------- */
 $('#fileInput').onchange = async e => {
   for (const f of e.target.files) {
-    if (f.size > 15e6) { alert('الملف كبير جداً (الحد 15MB)'); continue; }
+    if (f.size > 15e6) { toast('الملف أكبر من 15MB'); continue; }
     const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(f); });
     S.attachments.push({ name: f.name, mime: f.type || 'text/plain', data });
   }
   e.target.value = ''; renderAttach();
 };
 function renderAttach() {
-  $('#attachPreview').innerHTML = S.attachments.map((a, i) => `<div class="a">${a.mime.startsWith('image/') ? `<img src="data:${a.mime};base64,${a.data}">` : '📄 ' + esc(a.name)}<button type="button" class="x" data-rm="${i}" style="background:none;border:0">✕</button></div>`).join('');
+  $('#attachPreview').innerHTML = S.attachments.map((a, i) => `<div class="ap">${a.mime.startsWith('image/') ? `<img src="data:${a.mime};base64,${a.data}" alt="">` : `<span class="ic">${icon('file')}</span><span>${esc(a.name)}</span>`}<button type="button" data-rm="${i}">${icon('x')}</button></div>`).join('');
+  setSendState();
 }
-$('#attachPreview').onclick = e => { if (e.target.dataset.rm) { S.attachments.splice(+e.target.dataset.rm, 1); renderAttach(); } };
+$('#attachPreview').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { S.attachments.splice(+b.dataset.rm, 1); renderAttach(); } };
 
 /* ---------- الصوت ---------- */
 function speak(t) {
-  if (!('speechSynthesis' in window)) return;
+  if (!('speechSynthesis' in window)) return toast('القراءة الصوتية غير مدعومة');
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(t.replace(/[#*`|>\[\]()]/g, '').replace(/https?:\S+/g, ''));
+  const u = new SpeechSynthesisUtterance(t.replace(/```[\s\S]*?```/g, '').replace(/[#*`|>\[\]]/g, '').replace(/https?:\S+/g, ''));
   u.lang = /[\u0600-\u06FF]/.test(t) ? 'ar-SA' : 'en-US';
-  const v = speechSynthesis.getVoices().find(v => v.lang.startsWith(u.lang.slice(0, 2))); if (v) u.voice = v;
+  const vv = speechSynthesis.getVoices().find(x => x.lang.startsWith(u.lang.slice(0, 2))); if (vv) u.voice = vv;
   speechSynthesis.speak(u);
 }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 $('#micBtn').onclick = () => {
-  if (!SR) return alert('التعرّف على الصوت غير مدعوم في هذا المتصفح. جرّب Chrome أو Safari.');
+  if (!SR) return toast('الإدخال الصوتي غير مدعوم في هذا المتصفح');
   if (rec) { rec.stop(); return; }
-  rec = new SR(); rec.lang = 'ar-SA'; rec.interimResults = true; rec.continuous = false;
-  const base = $('#input').value;
-  rec.onresult = e => { $('#input').value = base + [...e.results].map(r => r[0].transcript).join(''); autoGrow(); };
-  rec.onend = () => { $('#micBtn').classList.remove('rec'); rec = null; if ($('#input').value.trim()) submit(); };
+  rec = new SR(); rec.lang = 'ar-SA'; rec.interimResults = true;
+  const base = input.value;
+  rec.onresult = e => { input.value = base + [...e.results].map(r => r[0].transcript).join(''); autoGrow(); };
+  rec.onend = () => { $('#micBtn').classList.remove('rec'); rec = null; if (input.value.trim()) submit(); };
   rec.onerror = () => { $('#micBtn').classList.remove('rec'); rec = null; };
   rec.start(); $('#micBtn').classList.add('rec');
 };
-$('#speakToggle').onclick = () => { S.settings.speak = !S.settings.speak; store.set('settings', S.settings); $('#speakToggle').classList.toggle('on', S.settings.speak); if (!S.settings.speak) speechSynthesis?.cancel(); };
+function syncToggles() {
+  $('#speakToggle').classList.toggle('on', S.settings.speak);
+  $('#searchMode').classList.toggle('on', S.settings.webMode);
+  const t = S.settings.theme; document.documentElement.dataset.theme = t;
+  const dark = t === 'dark' || (t === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
+  $('#themeToggle').innerHTML = icon(dark ? 'sun' : 'moon');
+  document.querySelector('meta[name=theme-color]').content = dark ? '#0b0c0f' : '#f7f7f8';
+  $('#modelLabel').textContent = modelTitle(); $('#meModel').textContent = modelTitle();
+  $('#meName').textContent = S.settings.userName || 'حسابي'; $('#meAvatar').textContent = (S.settings.userName || 'ر').trim()[0];
+}
+const saveSettings = () => { store.set('settings', S.settings); syncToggles(); };
+$('#speakToggle').onclick = () => { S.settings.speak = !S.settings.speak; if (!S.settings.speak) speechSynthesis?.cancel(); saveSettings(); toast(S.settings.speak ? 'القراءة الصوتية مفعّلة' : 'القراءة الصوتية متوقفة'); };
+$('#searchMode').onclick = () => { S.settings.webMode = !S.settings.webMode; saveSettings(); };
+$('#themeToggle').onclick = () => { const dark = document.documentElement.dataset.theme === 'dark' || (S.settings.theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches); S.settings.theme = dark ? 'light' : 'dark'; saveSettings(); };
+
+/* ---------- قائمة النماذج ---------- */
+$('#modelPill').onclick = e => {
+  const m = $('#modelMenu'); if (!m.hidden) { m.hidden = true; return; }
+  m.innerHTML = MODELS.map(x => `<button data-m="${x[0]}" class="${S.settings.model === x[0] ? 'sel' : ''}"><span><b>${x[1]}</b><small>${x[2]}</small></span><span class="ck">${icon('check')}</span></button>`).join('');
+  const r = e.currentTarget.getBoundingClientRect(); m.style.top = r.bottom + 6 + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px'; m.hidden = false;
+};
+$('#modelMenu').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; $('#modelMenu').hidden = true; if (b.dataset.m === 'custom') return openSettings(); S.settings.model = b.dataset.m; saveSettings(); toast('تم التبديل إلى ' + modelTitle()); };
+document.addEventListener('click', e => { if (!e.target.closest('#modelMenu,#modelPill')) $('#modelMenu').hidden = true; });
 
 /* ---------- الإدخال ---------- */
 const input = $('#input');
-function autoGrow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 180) + 'px'; }
+function autoGrow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; setSendState(); }
 input.addEventListener('input', autoGrow);
-input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover)').matches) { e.preventDefault(); submit(); } });
-function submit() { if (S.busy) { S.abort?.abort(); return; } const t = input.value; input.value = ''; autoGrow(); send(t); }
+input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover) and (pointer:fine)').matches) { e.preventDefault(); submit(); } });
+function submit() { if (S.busy) { S.abort?.abort(); return; } const t = input.value; if (!t.trim() && !S.attachments.length) return; input.value = ''; autoGrow(); send(t); }
 $('#composer').onsubmit = e => { e.preventDefault(); submit(); };
-document.querySelectorAll('.chips button').forEach(b => b.onclick = () => send(b.textContent));
+document.querySelectorAll('.cards button').forEach(b => b.onclick = () => send(b.dataset.q));
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); newChat(); } });
+document.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { const dt = new DataTransfer(); fs.forEach(f => dt.items.add(f)); $('#fileInput').files = dt.files; $('#fileInput').dispatchEvent(new Event('change')); } });
 
 /* ---------- الشريط الجانبي ---------- */
 const closeSide = () => $('#app').classList.remove('side-open');
-$('#openSide').onclick = () => $('#app').classList.add('side-open');
-$('#closeSide').onclick = closeSide; $('#scrim').onclick = closeSide;
-$('#newChat').onclick = () => { S.current = null; newChat(); };
+$('#openSide').onclick = () => innerWidth > 860 ? $('#app').classList.remove('collapsed') : $('#app').classList.add('side-open');
+$('#collapseSide').onclick = () => $('#app').classList.add('collapsed');
+$('#scrim').onclick = closeSide;
+$('#newChat').onclick = () => newChat(); $('#newChatTop').onclick = () => newChat();
 
-/* ---------- الإعدادات والبيانات ---------- */
+/* ---------- الإعدادات ---------- */
+let pendingTheme;
 function openSettings() {
   const s = S.settings;
+  $('#model').innerHTML = MODELS.map(m => `<option value="${m[0]}">${m[1]} — ${m[2]}</option>`).join('');
   $('#apiKey').value = s.apiKey; $('#model').value = s.model; $('#customModel').value = s.customModel; $('#customModel').hidden = s.model !== 'custom';
-  $('#userName').value = s.userName; $('#extraPrompt').value = s.extraPrompt; $('#settings').showModal(); closeSide();
+  $('#userName').value = s.userName; $('#extraPrompt').value = s.extraPrompt; pendingTheme = s.theme;
+  document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.t === s.theme));
+  closeSide(); $('#settings').showModal();
 }
+$('#themeSeg').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; pendingTheme = b.dataset.t; document.querySelectorAll('#themeSeg button').forEach(x => x.classList.toggle('on', x === b)); };
+$('#showKey').onclick = () => { const k = $('#apiKey'); k.type = k.type === 'password' ? 'text' : 'password'; };
 $('#model').onchange = () => $('#customModel').hidden = $('#model').value !== 'custom';
 $('#openSettings').onclick = openSettings;
 $('#settings').addEventListener('close', () => {
   if ($('#settings').returnValue !== 'save') return;
-  Object.assign(S.settings, { apiKey: $('#apiKey').value.trim(), model: $('#model').value, customModel: $('#customModel').value.trim(), userName: $('#userName').value.trim(), extraPrompt: $('#extraPrompt').value.trim() });
-  store.set('settings', S.settings);
+  Object.assign(S.settings, { apiKey: $('#apiKey').value.trim(), model: $('#model').value, customModel: $('#customModel').value.trim(), userName: $('#userName').value.trim(), extraPrompt: $('#extraPrompt').value.trim(), theme: pendingTheme });
+  saveSettings(); $('#greet').textContent = greet(); toast('تم الحفظ');
 });
 $('#exportData').onclick = () => {
   const data = { chats: S.chats, tasks: S.tasks, notes: S.notes, memory: S.memory, reminders: S.reminders };
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })); a.download = 'rafiq-backup.json'; a.click();
 };
 $('#importData').onchange = async e => {
-  try { const d = JSON.parse(await e.target.files[0].text()); for (const k of ['chats', 'tasks', 'notes', 'memory', 'reminders']) if (Array.isArray(d[k])) { S[k] = d[k]; save(k); } location.reload(); } catch { alert('ملف غير صالح'); }
+  try { const d = JSON.parse(await e.target.files[0].text()); for (const k of ['chats', 'tasks', 'notes', 'memory', 'reminders']) if (Array.isArray(d[k])) { S[k] = d[k]; save(k); } location.reload(); } catch { toast('ملف غير صالح'); }
 };
 $('#wipeData').onclick = () => { if (confirm('مسح كل المحادثات والمهام والملاحظات والذاكرة؟')) { Object.keys(localStorage).filter(k => k.startsWith('rafiq.') && k !== 'rafiq.settings').forEach(k => localStorage.removeItem(k)); location.reload(); } };
 
 /* ---------- التشغيل ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', syncToggles);
+paintIcons(); syncToggles();
 S.reminders.forEach(schedule);
-$('#speakToggle').classList.toggle('on', S.settings.speak);
-S.current = S.chats[0] && S.chats[0].view.length ? S.chats[0] : null;
-renderMessages(); renderPanel();
-if (!S.settings.apiKey) setTimeout(openSettings, 400);
+S.current = null;
+renderMessages(); renderPanel(); setSendState();
+if (!S.settings.apiKey) setTimeout(openSettings, 500);
