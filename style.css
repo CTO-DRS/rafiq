@@ -321,7 +321,7 @@ dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(6px)}
 .who-t small svg{width:12px;height:12px}
 .who.busy #statusText{color:var(--acc)}
 .top .model-pill{display:none}
-.hero-av{width:132px;height:132px;border-radius:50%;overflow:hidden;margin-bottom:22px;background:#000;box-shadow:0 0 0 6px var(--surface),0 0 0 7px var(--line-2),0 20px 60px -10px var(--acc-ring);animation:float 6s ease-in-out infinite}
+.hero-av{width:72px;height:72px;border-radius:50%;overflow:hidden;margin-bottom:22px;background:#000;box-shadow:0 0 0 6px var(--surface),0 0 0 7px var(--line-2),0 20px 60px -10px var(--acc-ring);animation:float 6s ease-in-out infinite}
 .hero-av video{width:100%;height:100%;object-fit:cover;transform:scale(1.08)}
 .m.b>.av{overflow:hidden;padding:0;border-radius:50%;background:#000;border:0;box-shadow:0 0 0 1.5px var(--acc-ring)}
 .m.b>.av img,.m.b>.av video{width:100%;height:100%;object-fit:cover}
@@ -593,21 +593,21 @@ body::after{opacity:.15}
 .orbtn.spark svg{fill:#fff;stroke:none;filter:drop-shadow(0 0 4px #fff8)}
 #openSide.orbtn{display:grid!important}
 @media (min-width:861px){#app:not(.collapsed) #openSide.orbtn{display:none!important}}
-.who{flex-direction:column;gap:4px;padding:0!important;background:none!important;overflow:visible!important}
+.who{flex-direction:row;gap:8px;padding:4px 10px!important;background:none!important;overflow:visible!important}
 .who:hover{background:none}
-.who-av,.who-av video{width:76px!important;height:76px!important}
+.who-av,.who-av video{width:36px!important;height:36px!important}
 .who-av video{box-shadow:0 0 0 4px #0b1220!important}
 .who-av .ring{inset:-5px;background:conic-gradient(from 0deg,#a78bfa,#60a5fa,#67e8f9,#c084fc,#a78bfa);filter:drop-shadow(0 0 10px rgba(167,139,250,.7))}
 .who.busy .ring{animation:spin 1.4s linear infinite}
-.who-av .live{width:22px;height:22px;bottom:0;inset-inline-end:-2px;inset-inline-start:auto;box-shadow:0 0 0 3px #0b1220,0 0 12px #22c55e}
-.who-st{font-size:11.5px;color:var(--mut);height:14px;opacity:0;transition:.2s}
+.who-av .live{width:11px;height:11px;bottom:0;inset-inline-end:-2px;inset-inline-start:auto;box-shadow:0 0 0 3px #0b1220,0 0 12px #22c55e}
+.who-st{font-size:11.5px;color:var(--mut);height:auto;opacity:1;transition:.2s}
 .who.busy .who-st{opacity:1;color:var(--acc)}
-.top.compact .who-av,.top.compact .who-av video{width:52px!important;height:52px!important}
-#scroll{padding-top:128px}
+.top.compact .who-av,.top.compact .who-av video{width:32px!important;height:32px!important}
+#scroll{padding-top:76px}
 /* orb welcome */
-.orbwrap{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100% - 40px);padding:0}
-#orb{width:min(92vw,560px,60vh);aspect-ratio:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.orb-txt{position:absolute;bottom:4%;text-align:center;display:flex;flex-direction:column;gap:4px;animation:fade .8s var(--ease)}
+.orbwrap{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-height:auto;padding:24px 16px 8px;gap:14px}
+#orb{width:min(56vw,220px,30vh);aspect-ratio:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.orb-txt{position:static;text-align:center;display:flex;flex-direction:column;gap:4px;animation:fade .8s var(--ease)}
 .orb-txt b{font-size:18px;font-weight:600;color:var(--fg)}
 .orb-txt span{font-size:13.5px;color:var(--mut)}
 /* composer glass */
@@ -634,14 +634,13 @@ body::after{opacity:.15}
 .fine{display:none}
 /* voice overlay orb */
 #voice{background:radial-gradient(ellipse at 50% 40%,#0f1a2b,#05070b 75%)}
-#vorbc{width:min(90vw,440px);aspect-ratio:1}
+#vorbc{width:min(72vw,300px);aspect-ratio:1}
 .vclose{width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
 @media (max-width:860px){
   .top{padding:calc(14px + var(--safe-t)) 16px 0!important}
   .orbtn{width:46px;height:46px}
-  .who-av,.who-av video{width:70px!important;height:70px!important}
-  #scroll{padding-top:118px}
-  .who-t,.who small{display:none}
+  .who-av,.who-av video{width:36px!important;height:36px!important}
+  #scroll{padding-top:76px}
 }
 .top:not(.solid)::before{display:none!important}
 .top.solid::before{display:block!important;content:"";position:absolute;inset:0 0 -40px;background:linear-gradient(#070a11 55%,rgba(7,10,17,.85) 75%,transparent);pointer-events:none;z-index:-1}
