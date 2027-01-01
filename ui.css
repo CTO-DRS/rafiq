@@ -8,7 +8,7 @@
 .fl-side.end{justify-content:flex-end}
 #moreBtn{display:none!important}
 .who{flex-direction:row!important;align-items:center;justify-self:center;gap:9px!important;min-height:48px;padding:4px 10px!important;border-radius:999px}
-.who-av,.who-av video{width:38px!important;height:38px!important}
+.who-av,.who-av video{width:36px!important;height:36px!important}
 .who-av .live{width:11px!important;height:11px!important}
 .who-st{display:flex!important;flex-direction:column;align-items:flex-start;gap:0;height:auto!important;opacity:1!important;line-height:1.15;text-align:start}
 .who-name{font-size:16px;font-weight:700;color:var(--fg)}
@@ -27,4 +27,26 @@
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:8px}
 @media (prefers-reduced-motion:reduce){
   #composer{transition:none!important}
+}
+
+/* ميزانية هاتف 392x848: رأس 60، كرة 220، بطاقة ~118، بلا فراغ يبتلع الشاشة */
+.top{padding:calc(6px + var(--safe-t)) 12px 0!important}
+.island.fl{max-width:560px;margin:0 auto}
+.who-av,.who-av video{width:36px!important;height:36px!important;flex:0 0 36px}
+.who-av .ring{inset:-2px}
+.who-av .live{width:10px!important;height:10px!important}
+.who-name{font-size:15px}
+#scroll{padding:76px 14px 16px!important}
+.orbwrap{min-height:auto!important;justify-content:flex-start!important;padding:20px 12px 4px!important;gap:12px}
+#orb{width:min(56vw,220px,30vh)!important;max-width:220px}
+.orb-txt{position:static!important}
+.orb-txt b{font-size:20px}
+.orb-txt span{font-size:14px}
+.dock{padding:0 12px calc(10px + var(--safe-b))!important}
+#composer{max-width:560px;margin:0 auto;padding:10px 10px 8px!important;border-radius:24px}
+#input{font-size:16px;padding:2px 6px 8px}
+#vorbc{width:min(72vw,300px)!important}
+@media (max-width:860px){
+  .orbtn{width:48px!important;height:48px!important}
+  #composer .bar{gap:6px}
 }
