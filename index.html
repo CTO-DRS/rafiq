@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="theme-color" content="#0b0c0f">
+<meta name="theme-color" content="#0a0c12">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>رفيق</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg">
+<link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,7 +20,7 @@
 <div id="app">
   <aside id="sidebar">
     <div class="side-head">
-      <div class="brand"><span class="logo" data-i="logo"></span><b>رفيق</b><span class="badge">AI</span></div>
+      <div class="brand"><img class="logo-img" src="av/avatar.png" alt=""><b>رفيق</b><span class="badge">AI</span></div>
       <button class="ib" id="collapseSide" data-i="sidebar" title="إخفاء القائمة"></button>
     </div>
     <button class="new" id="newChat"><span data-i="plus"></span>محادثة جديدة<kbd>Ctrl K</kbd></button>
@@ -45,17 +45,18 @@
   <main id="main">
     <header class="top">
       <button class="ib" id="openSide" data-i="menu" title="القائمة"></button>
-      <button class="model-pill" id="modelPill"><span class="dot"></span><span id="modelLabel">Gemini 2.5 Flash</span><span data-i="chev"></span></button>
+      <button class="who" id="modelPill">
+        <span class="who-av"><video id="hdrAv" src="av/idle.mp4" poster="av/idle.jpg" autoplay loop muted playsinline></video><i class="live"></i></span>
+        <span class="who-t"><b>رفيق</b><small><span id="statusText">جاهز</span> · <span id="modelLabel">Gemini 2.5 Flash</span><span data-i="chev"></span></small></span>
+      </button>
       <div class="grow"></div>
-      <button class="ib" id="shareChat" data-i="share" title="مشاركة المحادثة"></button>
-      <button class="ib" id="speakToggle" data-i="volume" title="القراءة الصوتية"></button>
-      <button class="ib" id="themeToggle" data-i="moon" title="المظهر"></button>
-      <button class="ib only-m" id="newChatTop" data-i="edit" title="محادثة جديدة"></button>
+      <button class="ib" id="newChatTop" data-i="edit" title="محادثة جديدة"></button>
+      <button class="ib" id="moreBtn" data-i="more" title="المزيد"></button>
     </header>
 
     <section id="scroll">
       <div id="welcome" class="welcome">
-        <div class="orb"><span data-i="logo"></span></div>
+        <div class="hero-av"><video src="av/play.mp4" poster="av/play.jpg" autoplay loop muted playsinline></video></div>
         <h1 id="greet">مساء الخير</h1>
         <p>كيف أقدر أساعدك اليوم؟</p>
         <div class="cards">
@@ -66,11 +67,13 @@
         </div>
       </div>
       <div id="messages"></div>
+      <button id="toBottom" class="tobottom" hidden data-i="down" title="للأسفل"></button>
     </section>
 
     <div class="dock">
       <form id="composer">
         <div id="attachPreview"></div>
+        <div id="slash" class="slash" hidden></div>
         <textarea id="input" rows="1" placeholder="اسأل رفيق أي شيء…"></textarea>
         <div class="bar">
           <label class="ib sm" title="إرفاق"><span data-i="clip"></span><input type="file" id="fileInput" accept="image/*,application/pdf,text/*" multiple hidden></label>
@@ -90,7 +93,7 @@
 <div id="modelMenu" class="menu" hidden></div>
 <div id="voice" hidden>
   <button class="ib vclose" id="voiceClose" data-i="x"></button>
-  <div class="vorb"><i></i><i></i><span data-i="logo"></span></div>
+  <div class="vorb"><i></i><i></i><video id="voiceAv" src="av/work.mp4" poster="av/work.jpg" autoplay loop muted playsinline></video></div>
   <div class="vstate" id="voiceState">أستمع…</div>
   <div class="vtext" id="voiceText"></div>
   <div class="vhint">تحدّث بشكل طبيعي. اضغط × للإنهاء.</div>

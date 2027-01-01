@@ -235,6 +235,9 @@ const I = {
   share: '<svg viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   sun2: '<svg viewBox="0 0 24 24"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17 7l1.4-1.4M21 12h-2M7 17a5 5 0 1 1 10 0M3 21h18"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></svg>',
+  reply: '<svg viewBox="0 0 24 24"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>',
   alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>'
 };
 const icon = n => I[n] || '';
@@ -263,13 +266,13 @@ async function send(text, opts = {}) {
     for (const a of S.attachments) userParts.push({ inlineData: { mimeType: a.mime, data: a.data } });
     if (text.trim()) userParts.push({ text });
     chat.contents.push({ role: 'user', parts: userParts });
-    chat.view.push({ role: 'user', text, images: S.attachments.filter(a => a.mime.startsWith('image/')).map(a => `data:${a.mime};base64,${a.data}`), files: S.attachments.filter(a => !a.mime.startsWith('image/')).map(a => a.name) });
+    chat.view.push({ role: 'user', text, images: S.attachments.filter(a => a.mime.startsWith('image/')).map(a => `data:${a.mime};base64,${a.data}`), files: S.attachments.filter(a => !a.mime.startsWith('image/')).map(a => a.name), at: Date.now() });
     if (chat.title === 'محادثة جديدة' && text) chat.title = text.replace(/\s+/g, ' ').slice(0, 48);
     S.attachments = []; renderAttach();
   }
   renderMessages(); persistChat();
 
-  S.busy = true; S.abort = new AbortController(); setSendState();
+  S.busy = true; S.abort = new AbortController(); setSendState(); navigator.vibrate?.(12);
   const view = { role: 'bot', text: '', steps: [], sources: [] };
   chat.view.push(view);
   const el = addBot(view, true);
@@ -285,7 +288,7 @@ async function send(text, opts = {}) {
         const { name, args = {} } = c.functionCall;
         const meta = TOOL_META[name] || ['settings', name];
         const st = { icon: meta[0], label: meta[1], detail: meta[2] ? String(meta[2](args) || '') : '', run: true };
-        view.steps.push(st); paintBot(el, view, true);
+        view.steps.push(st); paintBot(el, view, true); setStatus(meta[1] + '…');
         let res; try { res = await runTool(name, args, ctx); } catch (e) { res = { error: e.message }; }
         st.run = false; paintBot(el, view, true);
         responses.push({ functionResponse: { name, response: res } });
@@ -297,7 +300,10 @@ async function send(text, opts = {}) {
     if (e.name !== 'AbortError') { view.error = friendlyError(e.message); chat.contents.pop(); }
   }
   S.busy = false; S.abort = null; setSendState();
+  el.querySelector('.av').innerHTML = '<img src="av/avatar.png" alt="">';
+  view.at = Date.now();
   paintBot(el, view, false); persistChat();
+  if (view.text && !V.on) followUps(chat, view, el);
   if (view.text) autoTitle(chat);
   if (S.settings.speak && view.text && !V.on) speak(view.text);
 }
@@ -389,7 +395,7 @@ function renderMessages() {
 }
 function addBot(view, live) {
   const d = document.createElement('div'); d.className = 'm b';
-  d.innerHTML = `<div class="av">${icon('logo')}</div><div class="c"></div>`;
+  d.innerHTML = `<div class="av">${live ? '<video src="av/work.mp4" poster="av/work.jpg" autoplay loop muted playsinline></video>' : '<img src="av/avatar.png" alt="">'}</div><div class="c"></div>`;
   $('#messages').appendChild(d); $('#welcome').hidden = true; paintBot(d, view, live); return d;
 }
 function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } }
@@ -403,7 +409,7 @@ function paintBot(d, v, live) {
   else if (live && !v.steps?.length) body = `<div class="thinking"><span><i></i><i></i><i></i></span>يفكّر…</div>`;
   else if (live) body = `<div class="thinking"><span><i></i><i></i><i></i></span>يعمل…</div>`;
   const err = v.error ? `<div class="err">${icon('alert')}<span>${esc(v.error)}</span><button data-retry>إعادة المحاولة</button></div>` : '';
-  const act = !live && v.text ? `<div class="acts"><button data-a="copy" title="نسخ">${icon('copy')}</button><button data-a="speak" title="استمع">${icon('volume')}</button><button data-a="redo" title="إعادة التوليد">${icon('redo')}</button></div>` : '';
+  const act = !live && v.text ? `<div class="acts"><button data-a="copy" title="نسخ">${icon('copy')}</button><button data-a="speak" title="استمع">${icon('volume')}</button><button data-a="redo" title="إعادة التوليد">${icon('redo')}</button>${v.at ? `<span class="time">${new Date(v.at).toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}</span>` : ''}</div>` : '';
   c.innerHTML = steps + body + src + err + act;
   c.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
     if (b.dataset.a === 'copy') { navigator.clipboard.writeText(v.text); toast('تم النسخ'); }
@@ -414,7 +420,10 @@ function paintBot(d, v, live) {
   c.querySelector('[data-retry]')?.addEventListener('click', () => !S.busy && retryLast());
   const sc = $('#scroll'); if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 240) sc.scrollTop = sc.scrollHeight;
 }
+function setStatus(t) { $('#statusText').textContent = t; }
 function setSendState() {
+  $('#modelPill').classList.toggle('busy', S.busy); setStatus(S.busy ? 'يفكّر…' : 'جاهز');
+  const hv = $('#hdrAv'), want = S.busy ? 'work' : 'idle'; if (!hv.src.endsWith(want + '.mp4')) { hv.src = `av/${want}.mp4`; hv.poster = `av/${want}.jpg`; hv.play().catch(() => {}); }
   const b = $('#sendBtn'); b.innerHTML = icon(S.busy ? 'stop' : 'up'); b.classList.toggle('stop', S.busy);
   b.disabled = !S.busy && !$('#input').value.trim() && !S.attachments.length;
 }
@@ -518,20 +527,18 @@ $('#micBtn').onclick = () => {
   rec.start(); $('#micBtn').classList.add('rec');
 };
 function syncToggles() {
-  $('#speakToggle').classList.toggle('on', S.settings.speak);
   $('#searchMode').classList.toggle('on', S.settings.webMode);
   const t = S.settings.theme; document.documentElement.dataset.theme = t;
   const dark = t === 'dark' || (t === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
-  $('#themeToggle').innerHTML = icon(dark ? 'sun' : 'moon');
   document.querySelector('meta[name=theme-color]').content = dark ? '#0b0c0f' : '#f7f7f8';
   const pp = PERSONAS.find(p => p[0] === S.settings.persona) || PERSONAS[0]; $('#personaLabel').textContent = pp[1]; $('#personaBtn').classList.toggle('on', pp[0] !== 'general');
   $('#modelLabel').textContent = modelTitle(); $('#meModel').textContent = modelTitle();
   $('#meName').textContent = S.settings.userName || 'حسابي'; $('#meAvatar').textContent = (S.settings.userName || 'ر').trim()[0];
 }
 const saveSettings = () => { store.set('settings', S.settings); syncToggles(); };
-$('#speakToggle').onclick = () => { S.settings.speak = !S.settings.speak; if (!S.settings.speak) speechSynthesis?.cancel(); saveSettings(); toast(S.settings.speak ? 'القراءة الصوتية مفعّلة' : 'القراءة الصوتية متوقفة'); };
+const toggleSpeak = () => { S.settings.speak = !S.settings.speak; if (!S.settings.speak) speechSynthesis?.cancel(); saveSettings(); toast(S.settings.speak ? 'القراءة الصوتية مفعّلة' : 'القراءة الصوتية متوقفة'); };
 $('#searchMode').onclick = () => { S.settings.webMode = !S.settings.webMode; saveSettings(); };
-$('#themeToggle').onclick = () => { const dark = document.documentElement.dataset.theme === 'dark' || (S.settings.theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches); S.settings.theme = dark ? 'light' : 'dark'; saveSettings(); };
+const toggleTheme = () => { const dark = document.documentElement.dataset.theme === 'dark' || (S.settings.theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches); S.settings.theme = dark ? 'light' : 'dark'; saveSettings(); };
 
 /* ---------- قائمة النماذج ---------- */
 $('#modelPill').onclick = e => {
@@ -540,7 +547,7 @@ $('#modelPill').onclick = e => {
   const r = e.currentTarget.getBoundingClientRect(); m.style.top = r.bottom + 6 + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px'; m.hidden = false;
 };
 $('#modelMenu').onclick = e => { const pb = e.target.closest('[data-p]'); if (pb) { $('#modelMenu').hidden = true; return $('#modelMenu')._pick(pb); } const b = e.target.closest('[data-m]'); if (!b) return; $('#modelMenu').hidden = true; if (b.dataset.m === 'custom') return openSettings(); S.settings.model = b.dataset.m; saveSettings(); toast('تم التبديل إلى ' + modelTitle()); };
-document.addEventListener('click', e => { if (!e.target.closest('#modelMenu,#modelPill,#personaBtn')) $('#modelMenu').hidden = true; });
+document.addEventListener('click', e => { if (!e.target.closest('#modelMenu,#modelPill,#personaBtn,#moreBtn')) $('#modelMenu').hidden = true; });
 
 /* ---------- الإدخال ---------- */
 const input = $('#input');
@@ -612,7 +619,7 @@ async function autoTitle(chat) {
 }
 
 /* ---------- مشاركة المحادثة ---------- */
-$('#shareChat').onclick = async () => {
+const shareChat = async () => {
   const c = S.current; if (!c?.view.length) return toast('لا توجد محادثة لمشاركتها');
   const text = `# ${c.title}\n\n` + c.view.map(v => (v.role === 'user' ? '**أنا:** ' : '**رفيق:** ') + (v.text || '')).join('\n\n');
   if (navigator.share) { try { await navigator.share({ title: c.title, text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -634,7 +641,8 @@ $('#personaBtn').onclick = e => {
 
 /* ---------- المحادثة الصوتية ---------- */
 const V = { on: false, rec: null };
-function vset(state, text) { const el = $('#voice'); el.className = state; $('#voiceState').textContent = { listen: 'أستمع…', think: 'أفكّر…', speak: 'أتحدّث…' }[state] || ''; if (text !== undefined) $('#voiceText').textContent = text; }
+function vset(state, text) { const el = $('#voice'); el.className = state;
+  const av = $('#voiceAv'), want = state === 'speak' ? 'happy' : 'work'; if (!av.src.endsWith(want + '.mp4')) { av.src = `av/${want}.mp4`; av.poster = `av/${want}.jpg`; av.play().catch(() => {}); } $('#voiceState').textContent = { listen: 'أستمع…', think: 'أفكّر…', speak: 'أتحدّث…' }[state] || ''; if (text !== undefined) $('#voiceText').textContent = text; }
 function vlisten() {
   if (!V.on) return;
   V.rec = new SR(); V.rec.lang = 'ar-SA'; V.rec.interimResults = true; let said = '';
@@ -668,6 +676,65 @@ $('#voiceMode').onclick = () => {
   V.on = true; $('#voice').hidden = false; $('#voiceMode').classList.add('on'); paintIcons($('#voice')); vlisten();
 };
 $('#voiceClose').onclick = stopVoice;
+
+/* ---------- قائمة المزيد ---------- */
+$('#moreBtn').onclick = e => {
+  e.stopPropagation(); const m = $('#modelMenu'); if (!m.hidden) { m.hidden = true; return; }
+  const dark = document.documentElement.dataset.theme === 'dark' || (S.settings.theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
+  const items = [['share', 'share', 'مشاركة المحادثة'], ['speak', 'volume', S.settings.speak ? 'إيقاف القراءة الصوتية' : 'تشغيل القراءة الصوتية'], ['theme', dark ? 'sun' : 'moon', dark ? 'الوضع الفاتح' : 'الوضع الداكن'], ['voice', 'wave', 'محادثة صوتية'], ['settings', 'settings', 'الإعدادات']];
+  openMenu(e.currentTarget, items.map(i => `<button data-p="${i[0]}"><span style="display:flex;gap:10px;align-items:center">${icon(i[1])}<b>${i[2]}</b></span></button>`).join(''), b => ({ share: shareChat, speak: toggleSpeak, theme: toggleTheme, voice: () => $('#voiceMode').click(), settings: openSettings })[b.dataset.p]());
+  m.style.right = 'auto'; m.style.left = '8px';
+};
+
+/* ---------- اقتراحات المتابعة ---------- */
+async function followUps(chat, view, el) {
+  if (chat !== S.current || chat.view[chat.view.length - 1] !== view) return;
+  try {
+    const q = [...chat.view].reverse().find(v => v.role === 'user')?.text || '';
+    const r = await fetch(`${API}gemini-2.5-flash-lite:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.settings.apiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `اقترح 3 أسئلة متابعة قصيرة جداً (أقل من 8 كلمات) قد يطرحها المستخدم بعد هذا الرد، بلغة المستخدم.\nسؤاله: ${q}\nالرد: ${view.text.slice(0, 1500)}` }] }],
+        generationConfig: { temperature: 0.6, maxOutputTokens: 200, responseMimeType: 'application/json', responseSchema: { type: 'array', items: { type: 'string' } } } }) });
+    const arr = JSON.parse((await r.json()).candidates?.[0]?.content?.parts?.[0]?.text || '[]').slice(0, 3);
+    if (!arr.length || chat !== S.current || chat.view[chat.view.length - 1] !== view || S.busy) return;
+    const box = document.createElement('div'); box.className = 'followups';
+    box.innerHTML = arr.map(t => `<button>${icon('reply')}<span>${esc(t)}</span></button>`).join('');
+    box.querySelectorAll('button').forEach((b, i) => b.onclick = () => { box.remove(); send(arr[i]); });
+    el.querySelector('.c').appendChild(box); const sc = $('#scroll'); if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 300) sc.scrollTop = sc.scrollHeight;
+  } catch {}
+}
+
+/* ---------- أوامر سريعة / ---------- */
+const SLASH = [
+  ['/ترجم', 'ترجم للإنجليزية أو العربية', 'ترجم النص التالي ترجمة احترافية (إلى الإنجليزية إن كان عربياً، وإلى العربية إن كان غير ذلك):\n'],
+  ['/لخص', 'لخّص نصاً أو رابطاً', 'لخّص التالي في نقاط واضحة:\n'],
+  ['/اشرح', 'اشرح ببساطة', 'اشرح لي ببساطة وبأمثلة:\n'],
+  ['/صحح', 'صحّح الإملاء والصياغة', 'صحّح الأخطاء الإملائية والنحوية وحسّن الصياغة دون تغيير المعنى:\n'],
+  ['/بريد', 'اكتب بريداً احترافياً', 'اكتب بريداً إلكترونياً احترافياً بخصوص:\n'],
+  ['/كود', 'اكتب كوداً', 'اكتب كوداً كاملاً نظيفاً مع شرح مختصر لـ:\n'],
+  ['/أفكار', 'عصف ذهني', 'أعطني 10 أفكار إبداعية ومختلفة حول:\n'],
+  ['/طقس', 'طقس اليوم', 'كيف الطقس اليوم في موقعي؟'],
+];
+let slashSel = 0;
+function renderSlash() {
+  const v = input.value, box = $('#slash');
+  if (!v.startsWith('/') || v.includes('\n') || v.includes(' ')) { box.hidden = true; return; }
+  const list = SLASH.filter(x => x[0].startsWith(v)); if (!list.length) { box.hidden = true; return; }
+  slashSel = Math.min(slashSel, list.length - 1);
+  box.innerHTML = list.map((x, i) => `<button type="button" data-s="${x[0]}" class="${i === slashSel ? 'on' : ''}"><code>${x[0]}</code><small>${x[1]}</small></button>`).join(''); box.hidden = false;
+}
+function pickSlash(cmd) { const x = SLASH.find(y => y[0] === cmd); $('#slash').hidden = true; input.value = x[2]; autoGrow(); input.focus(); if (!x[2].endsWith('\n')) submit(); }
+$('#slash').onclick = e => { const b = e.target.closest('[data-s]'); if (b) pickSlash(b.dataset.s); };
+input.addEventListener('input', renderSlash);
+input.addEventListener('keydown', e => {
+  const box = $('#slash'); if (box.hidden) return; const n = box.querySelectorAll('button').length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); slashSel = (slashSel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; renderSlash(); }
+  if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); pickSlash(box.querySelectorAll('button')[slashSel].dataset.s); }
+  if (e.key === 'Escape') box.hidden = true;
+}, true);
+
+/* ---------- زر النزول ---------- */
+$('#scroll').addEventListener('scroll', () => { const sc = $('#scroll'); $('#toBottom').hidden = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 400; });
+$('#toBottom').onclick = () => { const sc = $('#scroll'); sc.scrollTop = sc.scrollHeight; };
 
 /* ---------- اختبار المفتاح ---------- */
 $('#testKey').onclick = async () => {
