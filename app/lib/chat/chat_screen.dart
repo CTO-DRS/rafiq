@@ -1,0 +1,404 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../memory/memory_store.dart';
+import '../theme.dart';
+import 'approval.dart';
+
+class ChatMessage {
+  const ChatMessage(this.text, {required this.fromUser});
+  final String text;
+  final bool fromUser;
+}
+
+/// محادثة كاملة وبطاقة كتابة فقط. لا شريط سفلي.
+class ChatScreen extends StatefulWidget {
+  const ChatScreen({super.key, this.memory, this.initialMessages});
+
+  final MemoryStore? memory;
+  final List<ChatMessage>? initialMessages;
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  late final MemoryStore _memory = widget.memory ?? MemoryStore();
+  late final List<ChatMessage> _messages =
+      List.of(widget.initialMessages ?? const []);
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+  List<String> _facts = const [];
+  String? _memoryError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMemory();
+  }
+
+  Future<void> _loadMemory() async {
+    try {
+      final facts = await _memory.load();
+      if (mounted) setState(() => _facts = facts);
+    } on Object {
+      if (mounted) {
+        setState(() => _memoryError = 'تعذّر فتح الذاكرة المشفرة على هذا الجهاز.');
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _reply(String text) {
+    setState(() => _messages.add(ChatMessage(text, fromUser: false)));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      }
+    });
+  }
+
+  Future<bool> _approve(String title, String detail) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('approval-card'),
+        title: Text(title),
+        content: Text(detail),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('لا، ألغِ'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('نعم، نفّذ'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _send() async {
+    final text = _input.text.trim();
+    if (text.isEmpty) return;
+    _input.clear();
+    setState(() => _messages.add(ChatMessage(text, fromUser: true)));
+    switch (parseCommand(text)) {
+      case SaveCommand(:final fact):
+        if (!await _approve('حفظ في الذاكرة؟', 'سيُحفظ مشفراً على جهازك:\n$fact')) {
+          _reply('لم أحفظ شيئاً.');
+          return;
+        }
+        await _memory.add(fact);
+        await _loadMemory();
+        _reply('حفظته في ذاكرتك المشفرة على هذا الجهاز.');
+      case ForgetCommand(:final fact):
+        if (!await _approve('حذف من الذاكرة؟', 'سيُحذف نهائياً:\n$fact')) {
+          _reply('لم أحذف شيئاً.');
+          return;
+        }
+        final removed = await _memory.remove(fact);
+        await _loadMemory();
+        _reply(removed ? 'حذفته من الذاكرة.' : 'لم أجده في الذاكرة أصلاً.');
+      case null:
+        _reply(
+          'هذا هيكل رفيق الأول على Flutter. '
+          'جرّب «احفظ: ...» و«انسَ: ...» — النموذج يصل في الشريحة التالية.',
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      drawer: _drawer(context),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _header(context),
+            Expanded(
+              child: _messages.isEmpty ? _welcome(context) : _list(),
+            ),
+            if (_memoryError != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  _memoryError!,
+                  style: const TextStyle(color: Colors.redAccent),
+                ),
+              ),
+            _composer(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    return SizedBox(
+      height: PixelBudget.headerHeight,
+      child: Row(
+        children: [
+          Builder(
+            builder: (context) => IconButton(
+              iconSize: 24,
+              constraints: const BoxConstraints.tightFor(
+                width: PixelBudget.touchTarget,
+                height: PixelBudget.touchTarget,
+              ),
+              tooltip: 'القائمة',
+              icon: const Icon(Icons.menu),
+              onPressed: () => Scaffold.of(context).openDrawer(),
+            ),
+          ),
+          const CircleAvatar(
+            radius: PixelBudget.avatarSize / 2,
+            backgroundColor: RafiqTheme.surface,
+            child: Icon(Icons.pets, size: 20, color: RafiqTheme.accent),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('رفيق', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                  'ذاكرة مشفرة على جهازك',
+                  style: TextStyle(color: RafiqTheme.muted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            constraints: const BoxConstraints.tightFor(
+              width: PixelBudget.touchTarget,
+              height: PixelBudget.touchTarget,
+            ),
+            tooltip: 'محادثة جديدة',
+            icon: const Icon(Icons.add),
+            onPressed: () => setState(_messages.clear),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _welcome(BuildContext context) {
+    final orb = PixelBudget.orbSize(MediaQuery.sizeOf(context));
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              key: const Key('orb'),
+              width: orb,
+              height: orb,
+              child: const CustomPaint(painter: _OrbPainter()),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'أهلاً، أنا رفيق',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'مساعدك الشخصي. ذاكرتك مشفرة على جهازك، '
+              'ولا فعل مدمر أو خارجي بلا موافقتك.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: RafiqTheme.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _list() {
+    return ListView.builder(
+      controller: _scroll,
+      padding: const EdgeInsets.all(16),
+      itemCount: _messages.length,
+      itemBuilder: (context, index) {
+        final message = _messages[index];
+        return Align(
+          alignment:
+              message.fromUser ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            constraints: const BoxConstraints(maxWidth: 520),
+            decoration: BoxDecoration(
+              color: message.fromUser
+                  ? RafiqTheme.accent.withValues(alpha: 0.18)
+                  : RafiqTheme.surface,
+              border: Border.all(color: RafiqTheme.line),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: SelectableText(message.text),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _composer() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        PixelBudget.composerMargin,
+        6,
+        PixelBudget.composerMargin,
+        10,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints:
+              const BoxConstraints(maxWidth: PixelBudget.composerMaxWidth),
+          child: Container(
+            key: const Key('composer'),
+            padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
+            decoration: BoxDecoration(
+              color: RafiqTheme.surface,
+              border: Border.all(color: RafiqTheme.line),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    minLines: 1,
+                    maxLines: 5,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _send(),
+                    decoration: const InputDecoration(
+                      hintText: 'كيف يمكنني مساعدتك؟',
+                      border: InputBorder.none,
+                    ),
+                  ),
+                ),
+                IconButton.filled(
+                  constraints: const BoxConstraints.tightFor(
+                    width: PixelBudget.touchTarget,
+                    height: PixelBudget.touchTarget,
+                  ),
+                  tooltip: 'إرسال',
+                  icon: const Icon(Icons.arrow_upward),
+                  onPressed: _send,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _drawer(BuildContext context) {
+    return Drawer(
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const ListTile(
+              leading: CircleAvatar(
+                backgroundColor: RafiqTheme.bg,
+                child: Icon(Icons.pets, color: RafiqTheme.accent),
+              ),
+              title: Text('رفيق'),
+              subtitle: Text('من CTO.DRS'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.add_comment_outlined),
+              title: const Text('محادثة جديدة'),
+              onTap: () {
+                setState(_messages.clear);
+                Navigator.pop(context);
+              },
+            ),
+            const Divider(),
+            const ListTile(
+              leading: Icon(Icons.lock_outline),
+              title: Text('الذاكرة المشفرة'),
+              subtitle: Text('على هذا الجهاز فقط'),
+            ),
+            if (_facts.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  'لا شيء محفوظ بعد. اكتب «احفظ: ...» في المحادثة.',
+                  style: TextStyle(color: RafiqTheme.muted),
+                ),
+              )
+            else
+              for (final fact in _facts)
+                ListTile(
+                  dense: true,
+                  title: Text(fact),
+                  trailing: IconButton(
+                    tooltip: 'حذف',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () async {
+                      Navigator.pop(context);
+                      if (!await _approve(
+                        'حذف من الذاكرة؟',
+                        'سيُحذف نهائياً:\n$fact',
+                      )) {
+                        return;
+                      }
+                      await _memory.remove(fact);
+                      await _loadMemory();
+                    },
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// كرة طاقة رفيق: حلقات ضوئية مرسومة، بلا صورة ضخمة.
+class _OrbPainter extends CustomPainter {
+  const _OrbPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    for (var i = 0; i < 5; i++) {
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..color = (i.isEven ? RafiqTheme.accent : RafiqTheme.accent2)
+            .withValues(alpha: 0.55);
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.rotate(i * math.pi / 5);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: size.width * 0.92,
+          height: size.height * (0.62 + i * 0.07),
+        ),
+        paint,
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OrbPainter oldDelegate) => false;
+}
