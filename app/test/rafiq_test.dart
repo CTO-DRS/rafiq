@@ -6,7 +6,9 @@ import 'package:rafiq/chat/approval.dart';
 import 'package:rafiq/chat/chat_screen.dart';
 import 'package:rafiq/main.dart';
 import 'package:rafiq/memory/memory_store.dart';
+import 'package:rafiq/chat/ui_widgets.dart';
 import 'package:rafiq/theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeKeys implements KeyStore {
   List<int>? value;
@@ -25,11 +27,12 @@ class FakeBlobs implements BlobStore {
 }
 
 void main() {
-  test('ميزانية البكسل: كرة بحد 220 على هاتف 392×848', () {
-    expect(PixelBudget.orbSize(const Size(392, 848)), closeTo(219.52, 0.01));
-    expect(PixelBudget.orbSize(const Size(1200, 900)), 220);
-    expect(PixelBudget.headerHeight, 60);
+  test('ميزانية البكسل: لا دائرة وسطى وفقاعة بحد مقاس', () {
+    expect(PixelBudget.bubbleWidth(const Size(392, 848)), closeTo(337.12, 0.01));
+    expect(PixelBudget.bubbleWidth(const Size(1200, 900)), 520);
+    expect(PixelBudget.headerHeight, 64);
     expect(PixelBudget.composerMaxWidth, 560);
+    expect(PixelBudget.touchTarget, greaterThanOrEqualTo(48));
   });
 
   test('تصنيف الموافقة والأوامر العربية', () {
@@ -81,9 +84,8 @@ void main() {
     expect(find.text('رفيق'), findsWidgets);
     expect(find.text('كيف يمكنني مساعدتك؟'), findsOneWidget);
 
-    final orb = tester.getSize(find.byKey(const Key('orb')));
-    expect(orb.width, lessThanOrEqualTo(220));
-    expect(orb.width, lessThan(392 * 0.6));
+    expect(find.byKey(const Key('orb')), findsNothing);
+    expect(find.text('أهلاً، أنا رفيق'), findsOneWidget);
     final composer = tester.getSize(find.byKey(const Key('composer')));
     expect(composer.width, lessThanOrEqualTo(560));
     expect(composer.height, lessThan(120));
@@ -115,5 +117,34 @@ void main() {
     await tester.tap(find.text('نعم، نفّذ'));
     await tester.pumpAndSettle();
     expect(await store.load(), ['أحب القهوة']);
+  });
+
+  testWidgets('الاقتراح يملأ خانة الكتابة ولا يرسل', (tester) async {
+    tester.view.physicalSize = const Size(392, 848);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const RafiqApp());
+    await tester.pump();
+    await tester.tap(find.text('ملخص اليوم'));
+    await tester.pump();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, 'ملخص اليوم');
+    expect(find.text('أهلاً، أنا رفيق'), findsOneWidget);
+  });
+
+  testWidgets('الأفاتارات في الأعلى والاختيار يُحفظ', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(392, 848);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const RafiqApp());
+    await tester.pump();
+    expect(rafiqAvatarChoices.length, greaterThanOrEqualTo(8));
+    expect(find.byKey(const Key('avatar-choice-2')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('avatar-choice-2')));
+    await tester.pump();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('rafiq.avatar.v1'), 2);
+    expect(find.byKey(const Key('header-avatar')), findsOneWidget);
   });
 }
