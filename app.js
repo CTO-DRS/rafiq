@@ -9,7 +9,7 @@ const store = {
   set(k, v) { localStorage.setItem('rafiq.' + k, JSON.stringify(v)); }
 };
 const S = {
-  settings: Object.assign({ apiKey: '', model: 'gemini-2.5-flash', customModel: '', userName: '', extraPrompt: '', speak: false, theme: 'auto', webMode: false }, store.get('settings', {})),
+  settings: Object.assign({ apiKey: '', model: 'gemini-2.5-flash', customModel: '', userName: '', extraPrompt: '', speak: false, theme: 'auto', webMode: false, persona: 'general' }, store.get('settings', {})),
   chats: store.get('chats', []),
   tasks: store.get('tasks', []),
   notes: store.get('notes', []),
@@ -35,13 +35,17 @@ const TOOLS = [
   { name: 'list_reminders', description: 'اعرض التذكيرات القادمة.', parameters: { type: 'object', properties: {} } },
   { name: 'save_note', description: 'احفظ ملاحظة أو مسودة أو قائمة للمستخدم.', parameters: { type: 'object', properties: { title: { type: 'string' }, content: { type: 'string' } }, required: ['title', 'content'] } },
   { name: 'search_notes', description: 'ابحث في ملاحظات المستخدم (اتركه فارغاً لعرضها كلها).', parameters: { type: 'object', properties: { query: { type: 'string' } } } },
+  { name: 'get_weather', description: 'الطقس الحالي وتوقعات 3 أيام. اترك city فارغاً لاستخدام موقع المستخدم.', parameters: { type: 'object', properties: { city: { type: 'string' } } } },
+  { name: 'read_url', description: 'اقرأ محتوى صفحة ويب أو مقال من رابط وأجب عن سؤال حوله أو لخّصه.', parameters: { type: 'object', properties: { url: { type: 'string' }, question: { type: 'string' } }, required: ['url'] } },
+  { name: 'convert_currency', description: 'حوّل مبلغاً بين العملات بأسعار اليوم (رموز ISO مثل SAR, USD, EUR).', parameters: { type: 'object', properties: { amount: { type: 'number' }, from: { type: 'string' }, to: { type: 'string' } }, required: ['amount', 'from', 'to'] } },
   { name: 'open_link', description: 'افتح رابطاً للمستخدم في تبويب جديد (خرائط، بحث، موقع، واتساب، بريد).', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } }
 ];
 const TOOL_META = {
   web_search: ['globe', 'البحث في الويب', a => a.query], get_datetime: ['clock', 'معرفة الوقت'], calculate: ['calc', 'حساب', a => a.expression],
   remember: ['brain', 'حفظ في الذاكرة', a => a.fact], forget: ['brain', 'حذف من الذاكرة'], add_task: ['check', 'إضافة مهمة', a => a.title],
   list_tasks: ['check', 'قراءة المهام'], complete_task: ['check', 'تحديث مهمة'], set_reminder: ['bell', 'ضبط تذكير', a => a.text],
-  list_reminders: ['bell', 'قراءة التذكيرات'], save_note: ['note', 'حفظ ملاحظة', a => a.title], search_notes: ['note', 'البحث في الملاحظات', a => a.query], open_link: ['link', 'فتح رابط', a => a.url]
+  list_reminders: ['bell', 'قراءة التذكيرات'], save_note: ['note', 'حفظ ملاحظة', a => a.title], search_notes: ['note', 'البحث في الملاحظات', a => a.query], open_link: ['link', 'فتح رابط', a => a.url],
+  get_weather: ['cloud', 'الطقس', a => a.city || 'موقعك'], read_url: ['link', 'قراءة الرابط', a => a.url], convert_currency: ['coins', 'تحويل العملات', a => `${a.amount} ${a.from} → ${a.to}`]
 };
 
 async function runTool(name, a, ctx) {
@@ -70,11 +74,40 @@ async function runTool(name, a, ctx) {
     case 'list_reminders': return { reminders: S.reminders.map(r => ({ ...r, when: new Date(r.when).toLocaleString('ar-SA-u-nu-latn') })) };
     case 'save_note': { const n = { id: uid(), title: a.title, content: a.content, at: Date.now() }; S.notes.unshift(n); save('notes'); renderPanel(); return { saved: n.title }; }
     case 'search_notes': { const q = (a.query || '').trim(); return { notes: S.notes.filter(n => !q || (n.title + n.content).includes(q)) }; }
+    case 'get_weather': return await weather(a.city);
+    case 'read_url': return await readUrl(a.url, a.question, ctx);
+    case 'convert_currency': {
+      const r = await (await fetch('https://open.er-api.com/v6/latest/' + String(a.from).toUpperCase())).json();
+      const rate = r.rates?.[String(a.to).toUpperCase()]; if (!rate) return { error: 'عملة غير معروفة' };
+      return { amount: a.amount, from: a.from, to: a.to, rate, result: +(a.amount * rate).toFixed(2), updated: r.time_last_update_utc };
+    }
     case 'open_link': { if (!/^(https?:|mailto:|tel:|whatsapp:)/.test(a.url)) return { error: 'رابط غير مسموح' }; window.open(a.url, '_blank', 'noopener'); return { opened: a.url }; }
   }
   return { error: 'أداة غير معروفة' };
 }
 
+const WMO = { 0: 'صحو', 1: 'صحو غالباً', 2: 'غائم جزئياً', 3: 'غائم', 45: 'ضباب', 48: 'ضباب', 51: 'رذاذ خفيف', 53: 'رذاذ', 55: 'رذاذ كثيف', 61: 'مطر خفيف', 63: 'مطر', 65: 'مطر غزير', 71: 'ثلج خفيف', 73: 'ثلج', 75: 'ثلج كثيف', 80: 'زخات مطر', 81: 'زخات مطر', 82: 'زخات قوية', 95: 'عاصفة رعدية', 96: 'عاصفة مع برد', 99: 'عاصفة مع برد' };
+async function weather(city) {
+  let lat, lon, name = city;
+  if (city) {
+    const g = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=ar&name=${encodeURIComponent(city)}`)).json();
+    if (!g.results?.length) return { error: 'لم أجد المدينة' }; ({ latitude: lat, longitude: lon } = g.results[0]); name = g.results[0].name + '، ' + (g.results[0].country || '');
+  } else {
+    try { const p = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { timeout: 8000, maximumAge: 6e5 })); lat = p.coords.latitude; lon = p.coords.longitude; name = 'موقعك الحالي'; }
+    catch { return { error: 'لم يُسمح بالموقع. اسأل المستخدم عن مدينته.' }; }
+  }
+  const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=3`)).json();
+  return { place: name, now: { temp: w.current.temperature_2m, feels: w.current.apparent_temperature, humidity: w.current.relative_humidity_2m, wind_kmh: w.current.wind_speed_10m, sky: WMO[w.current.weather_code] || '' }, days: w.daily.time.map((d, i) => ({ date: d, max: w.daily.temperature_2m_max[i], min: w.daily.temperature_2m_min[i], rain_pct: w.daily.precipitation_probability_max[i], sky: WMO[w.daily.weather_code[i]] || '' })) };
+}
+async function readUrl(url, question, ctx) {
+  const r = await fetch(`${API}${modelName()}:generateContent`, {
+    method: 'POST', signal: S.abort?.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.settings.apiKey },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `${question || 'لخّص هذه الصفحة بدقة مع أهم النقاط والأرقام'}:\n${url}` }] }], tools: [{ url_context: {} }] })
+  });
+  const j = await r.json(); if (j.error) return { error: j.error.message };
+  ctx.sources.push({ title: host(url), url });
+  return { content: (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('') };
+}
 async function webSearch(query, ctx) {
   const r = await fetch(`${API}${modelName()}:generateContent`, {
     method: 'POST', signal: S.abort?.signal,
@@ -103,10 +136,13 @@ function schedule(r) { const ms = r.when - Date.now(); if (ms <= 0) return fire(
 function systemPrompt() {
   const mem = S.memory.map(m => `- [${m.id}] ${m.fact}`).join('\n') || 'لا شيء بعد.';
   const tasks = S.tasks.filter(t => !t.done).slice(0, 15).map(t => `- [${t.id}] ${t.title}${t.due ? ' (' + t.due + ')' : ''}`).join('\n') || 'لا توجد.';
-  return `أنت "رفيق"، مساعد ذكي شخصي ووكيل ينفّذ المهام. تتحدث العربية بطلاقة وتفهم اللهجات الخليجية، وترد بلغة المستخدم.
+  const persona = (PERSONAS.find(p => p[0] === S.settings.persona) || PERSONAS[0])[3];
+  return `${persona}
+أنت "رفيق"، مساعد ذكي شخصي ووكيل ينفّذ المهام. تتحدث العربية بطلاقة وتفهم اللهجات الخليجية، وترد بلغة المستخدم.
 أسلوبك: دافئ، مختصر، تبدأ بالجواب مباشرة، وتستخدم تنسيق Markdown عند الحاجة.
 قواعد:
 - استخدم web_search لأي معلومة حديثة أو غير مؤكدة، واذكر المصادر باختصار.
+- إذا أرسل المستخدم رابطاً استخدم read_url. للطقس get_weather، وللعملات convert_currency.
 - إذا ذكر المستخدم شيئاً عن نفسه يستحق التذكر، احفظه بـ remember دون أن تسأل.
 - نفّذ الطلبات بالأدوات مباشرة (مهام، تذكيرات، ملاحظات، حسابات) ثم أكّد باختصار.
 - لا تخترع حقائق. إذا لم تعرف فقل ذلك أو ابحث.
@@ -120,6 +156,14 @@ ${S.settings.extraPrompt ? 'تعليمات المستخدم الإضافية: ' 
 ${S.settings.webMode ? 'وضع البحث مفعّل: ابحث في الويب بـ web_search قبل أن تجيب.' : ''}`;
 }
 
+const PERSONAS = [
+  ['general', 'رفيق', 'مساعد شامل', ''],
+  ['coder', 'مبرمج', 'كود ومراجعة وحلول تقنية', 'دورك الآن: مهندس برمجيات خبير. اكتب كوداً نظيفاً كاملاً قابلاً للتشغيل مع شرح مختصر، واذكر أفضل الممارسات.'],
+  ['writer', 'كاتب', 'صياغة ومحتوى وتسويق', 'دورك الآن: كاتب محترف ومسوّق. اكتب بأسلوب جذاب وواضح، وقدّم خيارين عند الصياغة.'],
+  ['translator', 'مترجم', 'ترجمة دقيقة بين اللغات', 'دورك الآن: مترجم محترف. ترجم النص بدقة وطبيعية بين العربية والإنجليزية (أو اللغة المطلوبة) دون شرح إلا عند الطلب.'],
+  ['teacher', 'معلّم', 'شرح مبسّط خطوة بخطوة', 'دورك الآن: معلّم صبور. اشرح خطوة بخطوة بأمثلة بسيطة، واختم بسؤال قصير للتأكد من الفهم.'],
+  ['business', 'مستشار أعمال', 'خطط ومشاريع وأرقام', 'دورك الآن: مستشار أعمال وريادة. قدّم تحليلاً عملياً بأرقام وخطوات تنفيذ واضحة ومخاطر محتملة.']
+];
 /* ---------- الاتصال بـ Gemini مع تدفق الرد وحلقة الوكيل ---------- */
 async function streamTurn(contents, onText) {
   const r = await fetch(`${API}${modelName()}:streamGenerateContent?alt=sse`, {
@@ -183,6 +227,14 @@ const I = {
   file: '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
   loader: '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 1 0 6 17.7"/><path d="M6 19h11.5"/></svg>',
+  coins: '<svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18M7 6h1v4M16.7 13.9l.7.7-2.8 2.8"/></svg>',
+  sparkle: '<svg viewBox="0 0 24 24"><path d="M12 3c.5 4.5 4 8 8.5 8.5-4.5.5-8 4-8.5 8.5-.5-4.5-4-8-8.5-8.5C8 11 11.5 7.5 12 3z"/></svg>',
+  wave: '<svg viewBox="0 0 24 24"><path d="M2 10v4M6 6v12M10 3v18M14 8v8M18 5v14M22 10v4"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M12 17v5M9 10.8V4h6v6.8l3 3.2H6z"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  sun2: '<svg viewBox="0 0 24 24"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17 7l1.4-1.4M21 12h-2M7 17a5 5 0 1 1 10 0M3 21h18"/></svg>',
   alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>'
 };
 const icon = n => I[n] || '';
@@ -246,7 +298,8 @@ async function send(text, opts = {}) {
   }
   S.busy = false; S.abort = null; setSendState();
   paintBot(el, view, false); persistChat();
-  if (S.settings.speak && view.text) speak(view.text);
+  if (view.text) autoTitle(chat);
+  if (S.settings.speak && view.text && !V.on) speak(view.text);
 }
 function retryLast() {
   const c = S.current; if (!c) return;
@@ -320,12 +373,15 @@ function renderMessages() {
   const v = S.current?.view || [];
   $('#welcome').hidden = v.length > 0;
   $('#greet').textContent = greet();
+  let ui = -1;
   for (const m of v) {
     if (m.role === 'user') {
+      ui++;
       const d = document.createElement('div'); d.className = 'm u';
       const imgs = (m.images || []).filter(Boolean), files = m.files || [];
       if (imgs.length || files.length) d.insertAdjacentHTML('beforeend', `<div class="att">${imgs.map(s => `<img src="${s}" alt="">`).join('')}${files.map(f => `<span class="file">${icon('file')}${esc(f)}</span>`).join('')}</div>`);
       d.appendChild(document.createTextNode(m.text.trim()));
+      d.insertAdjacentHTML('beforeend', `<div class="uacts"><button data-edit="${ui}" title="تعديل">${icon('edit')}</button><button data-ucopy="${ui}" title="نسخ">${icon('copy')}</button></div>`);
       box.appendChild(d);
     } else addBot(m, false);
   }
@@ -378,9 +434,9 @@ function renderPanel() {
   const has = s => !q || String(s).includes(q);
   let h = '';
   if (S.panel === 'chats') {
-    const list = S.chats.filter(c => c.view.length && (has(c.title) || c.view.some(v => has(v.text || ''))));
+    const list = S.chats.filter(c => c.view.length && (has(c.title) || c.view.some(v => has(v.text || '')))).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
     let g = '';
-    for (const c of list) { const gg = dayGroup(c.at); if (gg !== g) { h += `<div class="grp">${gg}</div>`; g = gg; } h += `<div class="row ${c === S.current ? 'on' : ''}" data-open="${c.id}"><span class="t">${esc(c.title)}</span><button class="del" data-delchat="${c.id}" title="حذف">${icon('trash')}</button></div>`; }
+    for (const c of list) { const gg = c.pinned ? 'المثبّتة' : dayGroup(c.at); if (gg !== g) { h += `<div class="grp">${gg}</div>`; g = gg; } h += `<div class="row ${c === S.current ? 'on' : ''} ${c.pinned ? 'pinned' : ''}" data-open="${c.id}"><span class="t" data-rename="${c.id}">${esc(c.title)}</span><button class="pinb" data-pin="${c.id}" title="تثبيت">${icon('pin')}</button><button class="del" data-delchat="${c.id}" title="حذف">${icon('trash')}</button></div>`; }
     if (!list.length) h = emptyState('chat', q ? 'لا نتائج' : 'محادثاتك ستظهر هنا');
   } else if (S.panel === 'tasks') {
     const open = S.tasks.filter(t => !t.done && has(t.title)), done = S.tasks.filter(t => t.done && has(t.title));
@@ -401,6 +457,7 @@ function renderPanel() {
 $('#panel').addEventListener('click', e => {
   const t = e.target.closest('button,[data-open]'); if (!t) return; const d = t.dataset;
   if (d.delchat) { e.stopPropagation(); S.chats = S.chats.filter(c => c.id !== d.delchat); if (S.current?.id === d.delchat) { S.current = null; renderMessages(); } persistChat(); renderPanel(); return; }
+  if (d.pin) { e.stopPropagation(); const c = S.chats.find(x => x.id === d.pin); c.pinned = !c.pinned; persistChat(); renderPanel(); return; }
   if (d.open) return openChat(d.open);
   if (d.deltask) { S.tasks = S.tasks.filter(x => x.id !== d.deltask); save('tasks'); }
   if (d.toggle) { const x = S.tasks.find(x => x.id === d.toggle); x.done = !x.done; save('tasks'); }
@@ -409,6 +466,12 @@ $('#panel').addEventListener('click', e => {
   if (d.delmem) { S.memory = S.memory.filter(x => x.id !== d.delmem); save('memory'); }
   renderPanel();
 });
+const renameChat = e => {
+  const t = e.target.closest('[data-rename]'); if (!t) return; e.preventDefault();
+  const c = S.chats.find(x => x.id === t.dataset.rename); const n = prompt('اسم المحادثة', c.title);
+  if (n && n.trim()) { c.title = n.trim(); c.autoTitled = true; persistChat(); renderPanel(); }
+};
+$('#panel').addEventListener('dblclick', renameChat); $('#panel').addEventListener('contextmenu', renameChat);
 $('#panel').addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, inp = f.querySelector('input'), v = inp.value.trim(); if (!v) return;
   if (f.dataset.add === 'task') { S.tasks.unshift({ id: uid(), title: v, due: '', done: false, at: Date.now() }); save('tasks'); }
@@ -461,6 +524,7 @@ function syncToggles() {
   const dark = t === 'dark' || (t === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
   $('#themeToggle').innerHTML = icon(dark ? 'sun' : 'moon');
   document.querySelector('meta[name=theme-color]').content = dark ? '#0b0c0f' : '#f7f7f8';
+  const pp = PERSONAS.find(p => p[0] === S.settings.persona) || PERSONAS[0]; $('#personaLabel').textContent = pp[1]; $('#personaBtn').classList.toggle('on', pp[0] !== 'general');
   $('#modelLabel').textContent = modelTitle(); $('#meModel').textContent = modelTitle();
   $('#meName').textContent = S.settings.userName || 'حسابي'; $('#meAvatar').textContent = (S.settings.userName || 'ر').trim()[0];
 }
@@ -475,8 +539,8 @@ $('#modelPill').onclick = e => {
   m.innerHTML = MODELS.map(x => `<button data-m="${x[0]}" class="${S.settings.model === x[0] ? 'sel' : ''}"><span><b>${x[1]}</b><small>${x[2]}</small></span><span class="ck">${icon('check')}</span></button>`).join('');
   const r = e.currentTarget.getBoundingClientRect(); m.style.top = r.bottom + 6 + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px'; m.hidden = false;
 };
-$('#modelMenu').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; $('#modelMenu').hidden = true; if (b.dataset.m === 'custom') return openSettings(); S.settings.model = b.dataset.m; saveSettings(); toast('تم التبديل إلى ' + modelTitle()); };
-document.addEventListener('click', e => { if (!e.target.closest('#modelMenu,#modelPill')) $('#modelMenu').hidden = true; });
+$('#modelMenu').onclick = e => { const pb = e.target.closest('[data-p]'); if (pb) { $('#modelMenu').hidden = true; return $('#modelMenu')._pick(pb); } const b = e.target.closest('[data-m]'); if (!b) return; $('#modelMenu').hidden = true; if (b.dataset.m === 'custom') return openSettings(); S.settings.model = b.dataset.m; saveSettings(); toast('تم التبديل إلى ' + modelTitle()); };
+document.addEventListener('click', e => { if (!e.target.closest('#modelMenu,#modelPill,#personaBtn')) $('#modelMenu').hidden = true; });
 
 /* ---------- الإدخال ---------- */
 const input = $('#input');
@@ -523,6 +587,94 @@ $('#importData').onchange = async e => {
   try { const d = JSON.parse(await e.target.files[0].text()); for (const k of ['chats', 'tasks', 'notes', 'memory', 'reminders']) if (Array.isArray(d[k])) { S[k] = d[k]; save(k); } location.reload(); } catch { toast('ملف غير صالح'); }
 };
 $('#wipeData').onclick = () => { if (confirm('مسح كل المحادثات والمهام والملاحظات والذاكرة؟')) { Object.keys(localStorage).filter(k => k.startsWith('rafiq.') && k !== 'rafiq.settings').forEach(k => localStorage.removeItem(k)); location.reload(); } };
+
+/* ---------- تعديل الرسائل ---------- */
+$('#messages').addEventListener('click', e => {
+  const b = e.target.closest('[data-edit],[data-ucopy]'); if (!b || S.busy) return;
+  const c = S.current, k = +(b.dataset.edit ?? b.dataset.ucopy);
+  const vIdx = c.view.map((v, i) => v.role === 'user' ? i : -1).filter(i => i >= 0)[k];
+  if (b.dataset.ucopy !== undefined) { navigator.clipboard.writeText(c.view[vIdx].text); return toast('تم النسخ'); }
+  const cIdx = c.contents.map((m, i) => m.role === 'user' && !m.parts.some(p => p.functionResponse) ? i : -1).filter(i => i >= 0)[k];
+  input.value = c.view[vIdx].text; c.view.length = vIdx; if (cIdx !== undefined) c.contents.length = cIdx;
+  renderMessages(); persistChat(); autoGrow(); input.focus(); toast('عدّل رسالتك ثم أرسل');
+});
+
+/* ---------- عنوان تلقائي ---------- */
+async function autoTitle(chat) {
+  if (chat.autoTitled || chat.view.length < 2) return; chat.autoTitled = true;
+  try {
+    const first = chat.view.find(v => v.role === 'user')?.text || '', ans = (chat.view.find(v => v.role === 'bot')?.text || '').slice(0, 600);
+    const r = await fetch(`${API}gemini-2.5-flash-lite:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.settings.apiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `اكتب عنواناً قصيراً جداً (2-5 كلمات) لهذه المحادثة بلغتها، بدون علامات تنصيص أو نقطة.\nالمستخدم: ${first}\nالرد: ${ans}` }] }], generationConfig: { maxOutputTokens: 30, temperature: 0.3 } }) });
+    const t = (await r.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim().replace(/["«»\n]/g, '');
+    if (t) { chat.title = t.slice(0, 60); persistChat(); }
+  } catch {}
+}
+
+/* ---------- مشاركة المحادثة ---------- */
+$('#shareChat').onclick = async () => {
+  const c = S.current; if (!c?.view.length) return toast('لا توجد محادثة لمشاركتها');
+  const text = `# ${c.title}\n\n` + c.view.map(v => (v.role === 'user' ? '**أنا:** ' : '**رفيق:** ') + (v.text || '')).join('\n\n');
+  if (navigator.share) { try { await navigator.share({ title: c.title, text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' })); a.download = (c.title || 'rafiq') + '.md'; a.click(); toast('تم تنزيل المحادثة');
+};
+
+/* ---------- الشخصيات ---------- */
+function openMenu(anchor, html, onPick) {
+  const m = $('#modelMenu'); m.innerHTML = html; m._pick = onPick;
+  const r = anchor.getBoundingClientRect(); m.hidden = false;
+  const h = m.offsetHeight; m.style.top = (r.bottom + h + 8 > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+  m.style.right = Math.max(8, innerWidth - r.right) + 'px';
+}
+$('#personaBtn').onclick = e => {
+  e.stopPropagation();
+  if (!$('#modelMenu').hidden) { $('#modelMenu').hidden = true; return; }
+  openMenu(e.currentTarget, PERSONAS.map(p => `<button data-p="${p[0]}" class="${S.settings.persona === p[0] ? 'sel' : ''}"><span><b>${p[1]}</b><small>${p[2]}</small></span><span class="ck">${icon('check')}</span></button>`).join(''), b => { S.settings.persona = b.dataset.p; saveSettings(); toast('الشخصية: ' + $('#personaLabel').textContent); });
+};
+
+/* ---------- المحادثة الصوتية ---------- */
+const V = { on: false, rec: null };
+function vset(state, text) { const el = $('#voice'); el.className = state; $('#voiceState').textContent = { listen: 'أستمع…', think: 'أفكّر…', speak: 'أتحدّث…' }[state] || ''; if (text !== undefined) $('#voiceText').textContent = text; }
+function vlisten() {
+  if (!V.on) return;
+  V.rec = new SR(); V.rec.lang = 'ar-SA'; V.rec.interimResults = true; let said = '';
+  V.rec.onresult = e => { said = [...e.results].map(r => r[0].transcript).join(''); vset('listen', said); };
+  V.rec.onend = async () => {
+    V.rec = null; if (!V.on) return;
+    if (!said.trim()) return vlisten();
+    vset('think', said);
+    await send(said);
+    const last = S.current?.view[S.current.view.length - 1];
+    const reply = last?.text || last?.error || '';
+    if (!V.on) return;
+    vset('speak', reply.replace(/[#*`|>]/g, '').slice(0, 600));
+    vspeak(reply, () => vlisten());
+  };
+  V.rec.onerror = ev => { if (ev.error === 'not-allowed') { toast('اسمح باستخدام الميكروفون'); stopVoice(); } };
+  V.rec.start(); vset('listen', '');
+}
+function vspeak(t, done) {
+  if (!('speechSynthesis' in window)) return done();
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t.replace(/```[\s\S]*?```/g, '').replace(/[#*`|>\[\]]/g, '').replace(/https?:\S+/g, ''));
+  u.lang = /[\u0600-\u06FF]/.test(t) ? 'ar-SA' : 'en-US';
+  const vv = speechSynthesis.getVoices().find(x => x.lang.startsWith(u.lang.slice(0, 2))); if (vv) u.voice = vv;
+  u.onend = u.onerror = () => V.on && done(); speechSynthesis.speak(u);
+}
+function stopVoice() { V.on = false; V.rec?.abort?.(); speechSynthesis?.cancel(); $('#voice').hidden = true; $('#voiceMode').classList.remove('on'); }
+$('#voiceMode').onclick = () => {
+  if (!SR) return toast('المحادثة الصوتية تحتاج Chrome أو Safari');
+  if (!S.settings.apiKey) return openSettings();
+  V.on = true; $('#voice').hidden = false; $('#voiceMode').classList.add('on'); paintIcons($('#voice')); vlisten();
+};
+$('#voiceClose').onclick = stopVoice;
+
+/* ---------- اختبار المفتاح ---------- */
+$('#testKey').onclick = async () => {
+  const k = $('#apiKey').value.trim(); if (!k) return toast('اكتب المفتاح أولاً');
+  toast('جارٍ الاختبار…');
+  try { const r = await fetch(`${API.replace('models/', '')}models?pageSize=1`, { headers: { 'x-goog-api-key': k } }); toast(r.ok ? 'المفتاح يعمل ✓' : 'المفتاح غير صالح', 3000); } catch { toast('تعذّر الاتصال'); }
+};
 
 /* ---------- التشغيل ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
