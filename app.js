@@ -128,7 +128,7 @@ function askNotify() { if ('Notification' in window && Notification.permission =
 function fire(r) {
   S.reminders = S.reminders.filter(x => x.id !== r.id); save('reminders');
   const show = () => navigator.serviceWorker?.ready.then(reg => reg.showNotification('⏰ رفيق يذكّرك', { body: r.text, icon: 'icon-192.png', badge: 'icon-192.png', vibrate: [200, 100, 200] })).catch(() => new Notification('⏰ رفيق يذكّرك', { body: r.text }));
-  if ('Notification' in window && Notification.permission === 'granted') show(); toast('تذكير: ' + r.text, 6000);
+  if ('Notification' in window && Notification.permission === 'granted' && document.hidden) show(); banner(r); renderPanel();
 }
 function schedule(r) { const ms = r.when - Date.now(); if (ms <= 0) return fire(r); setTimeout(() => fire(r), Math.min(ms, 2147000000)); }
 
@@ -165,6 +165,35 @@ const PERSONAS = [
   ['business', 'مستشار أعمال', 'خطط ومشاريع وأرقام', 'دورك الآن: مستشار أعمال وريادة. قدّم تحليلاً عملياً بأرقام وخطوات تنفيذ واضحة ومخاطر محتملة.']
 ];
 /* ---------- الاتصال بـ Gemini مع تدفق الرد وحلقة الوكيل ---------- */
+/* ---------- النموذج المجاني بدون مفتاح (Pollinations) ---------- */
+const FREE_API = 'https://text.pollinations.ai/openai';
+const isFree = () => !S.settings.apiKey || S.settings.model === 'free';
+async function freeTurn(contents, onText) {
+  const msgs = [{ role: 'system', content: systemPrompt() + `\n\nملاحظة: أنت تعمل الآن عبر النموذج المجاني بدون أدوات. الوقت الحالي: ${new Date().toLocaleString('ar-SA-u-nu-latn', { dateStyle: 'full', timeStyle: 'short' })}. إذا طلب المستخدم بحثاً حياً أو تذكيراً أو طقساً فأجب بما تعرفه واقترح عليه بلطف إضافة مفتاح Gemini المجاني من الإعدادات لتفعيل الأدوات.` }];
+  for (const c of contents) {
+    const t = c.parts.map(p => p.text || '').join('').trim(); if (!t) continue;
+    msgs.push({ role: c.role === 'model' ? 'assistant' : 'user', content: t });
+  }
+  let r, tries = 0;
+  while (true) {
+    r = await fetch(FREE_API, { method: 'POST', signal: S.abort?.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'openai', stream: true, messages: msgs.slice(-24) }) });
+    if (r.status === 429 && tries++ < 3) { await new Promise(res => setTimeout(res, 2500 * tries)); continue; }
+    break;
+  }
+  if (!r.ok) throw new Error(r.status === 429 ? 'free-busy' : 'free ' + r.status);
+  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', out = '';
+  while (true) {
+    const { done, value } = await rd.read(); if (done) break;
+    buf += dec.decode(value, { stream: true }); let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith('data:')) continue; const d = line.slice(5).trim(); if (d === '[DONE]') continue;
+      try { const t = JSON.parse(d).choices?.[0]?.delta?.content; if (t) { out += t; onText(t); } } catch {}
+    }
+  }
+  return [{ text: out }];
+}
+
 async function streamTurn(contents, onText) {
   const r = await fetch(`${API}${modelName()}:streamGenerateContent?alt=sse`, {
     method: 'POST', signal: S.abort.signal,
@@ -244,6 +273,24 @@ const I = {
   userplus: '<svg viewBox="0 0 24 24"><circle cx="13" cy="9" r="3.5"/><path d="M6.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="6" cy="15" r="3.6" fill="var(--bg)"/><path d="M6 13.3v3.4M4.3 15h3.4"/></svg>',
   alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>'
 };
+Object.assign(I, {
+  menu2: '<svg viewBox="0 0 24 24"><path d="M4.5 8.5h15M4.5 15.5h9"/></svg>',
+  userplus: '<svg viewBox="0 0 24 24"><path d="M12 20h8"/><path d="M15.6 4.6a2.1 2.1 0 0 1 3 3L8.5 17.7 4.5 19l1.3-4z"/></svg>',
+  sparkle: '<svg viewBox="0 0 24 24"><path d="M11 3.5c.6 4.2 3.3 6.9 7.5 7.5-4.2.6-6.9 3.3-7.5 7.5-.6-4.2-3.3-6.9-7.5-7.5 4.2-.6 6.9-3.3 7.5-7.5z"/><path d="M18.5 3v3M17 4.5h3" stroke-width="1.5"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg>',
+  wave: '<svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>',
+  clip: '<svg viewBox="0 0 24 24"><path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>',
+  globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.5 5.2 3.5 8.5s-1.2 6.1-3.5 8.5c-2.3-2.4-3.5-5.2-3.5-8.5s1.2-6.1 3.5-8.5z"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path d="M20 11.5c0 4.1-3.6 7.5-8 7.5-1.2 0-2.3-.2-3.3-.6L4 19.5l1.2-3.6A7.2 7.2 0 0 1 4 11.5C4 7.4 7.6 4 12 4s8 3.4 8 7.5z"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  settings: '<svg viewBox="0 0 24 24"><path d="M12 3.5 14 5l2.4-.4 1 2.2 2.2 1-.4 2.4 1.3 1.8-1.3 1.8.4 2.4-2.2 1-1 2.2L14 19l-2 1.5L10 19l-2.4.4-1-2.2-2.2-1 .4-2.4L3.5 12l1.3-1.8-.4-2.4 2.2-1 1-2.2L10 5z"/><circle cx="12" cy="12" r="3"/></svg>',
+  alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5M12 16.2v.3"/></svg>'
+});
 const icon = n => I[n] || '';
 const paintIcons = (root = document) => root.querySelectorAll('[data-i]').forEach(e => { if (!e.dataset.done) { e.insertAdjacentHTML('afterbegin', icon(e.dataset.i)); e.dataset.done = 1; } });
 
@@ -251,18 +298,44 @@ const MODELS = [
   ['gemini-2.5-flash', 'Gemini 2.5 Flash', 'سريع وذكي — موصى به'],
   ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash-Lite', 'الأسرع وأعلى حد مجاني'],
   ['gemini-2.5-pro', 'Gemini 2.5 Pro', 'الأذكى للمهام المعقدة'],
+  ['free', 'مجاني بدون مفتاح', 'يعمل فوراً — محادثة فقط بدون أدوات'],
   ['custom', 'نموذج آخر', 'اكتب اسم أي نموذج Gemini']
 ];
-const modelTitle = () => (MODELS.find(m => m[0] === S.settings.model) || [])[1] === 'نموذج آخر' ? (S.settings.customModel || 'مخصص') : (MODELS.find(m => m[0] === S.settings.model) || [, 'Gemini'])[1];
+const modelTitle = () => isFree() ? 'مجاني · بدون مفتاح' : modelTitle0();
+const modelTitle0 = () => (MODELS.find(m => m[0] === S.settings.model) || [])[1] === 'نموذج آخر' ? (S.settings.customModel || 'مخصص') : (MODELS.find(m => m[0] === S.settings.model) || [, 'Gemini'])[1];
 
 let toastT;
-function toast(t, ms = 2200) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, ms); }
+function toast(t, ms = 2400, type) {
+  type = type || (/تعذّر|خطأ|غير صالح|غير مدعوم|أكبر من|اسمح/.test(t) ? 'error' : /^تم|✓|يعمل|مفعّل|الوضع|الشخصية|التبديل/.test(t) ? 'success' : 'info');
+  let box = $('#toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+  [...box.children].filter(c => c.dataset.t === t).forEach(c => c.remove());
+  const ic = { success: 'check', error: 'alert', info: 'sparkle' }[type];
+  const e = document.createElement('div'); e.className = 'tst ' + type; e.dataset.t = t; e.setAttribute('role', 'status');
+  e.innerHTML = `<span class="ti">${icon(ic)}</span><span class="tt">${esc(t)}</span><i class="tp" style="animation-duration:${ms}ms"></i>`;
+  box.appendChild(e); while (box.children.length > 3) box.firstChild.remove();
+  const kill = () => { e.classList.add('out'); setTimeout(() => e.remove(), 260); };
+  let tm = setTimeout(kill, ms); e.onclick = kill;
+  e.onpointerenter = () => { clearTimeout(tm); e.classList.add('hold'); }; e.onpointerleave = () => { e.classList.remove('hold'); tm = setTimeout(kill, 1200); };
+  let x0 = null; e.ontouchstart = ev => x0 = ev.touches[0].clientX; e.ontouchmove = ev => { if (x0 == null) return; const dx = ev.touches[0].clientX - x0; e.style.transform = `translateX(${dx}px)`; e.style.opacity = 1 - Math.abs(dx) / 200; }; e.ontouchend = () => { if (Math.abs(parseFloat(e.style.transform.slice(11)) || 0) > 80) kill(); else { e.style.transform = ''; e.style.opacity = ''; } x0 = null; };
+  if (type === 'error') navigator.vibrate?.([10, 40, 10]);
+}
+function chime() { try { const a = new (window.AudioContext || window.webkitAudioContext)(); [660, 880].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, a.currentTime + i * .14); g.gain.linearRampToValueAtTime(.08, a.currentTime + i * .14 + .02); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + i * .14 + .5); o.connect(g).connect(a.destination); o.start(a.currentTime + i * .14); o.stop(a.currentTime + i * .14 + .55); }); } catch {} }
+function banner(r) {
+  document.querySelector('.rbanner')?.remove();
+  const b = document.createElement('div'); b.className = 'rbanner';
+  b.innerHTML = `<img src="av/avatar.png" alt=""><div class="rb-t"><small>رفيق يذكّرك · الآن</small><b>${esc(r.text)}</b></div><div class="rb-a"><button data-snooze>أجّل 10 د</button><button data-ok class="pri">تم</button></div>`;
+  document.body.appendChild(b); chime(); navigator.vibrate?.([200, 100, 200]);
+  const kill = () => { b.classList.add('out'); setTimeout(() => b.remove(), 300); };
+  b.querySelector('[data-ok]').onclick = kill;
+  b.querySelector('[data-snooze]').onclick = () => { const n = { id: uid(), text: r.text, when: Date.now() + 10 * 60e3 }; S.reminders.push(n); save('reminders'); schedule(n); renderPanel(); kill(); toast('أجّلته 10 دقائق', 2200, 'success'); };
+  setTimeout(kill, 20000);
+}
 
 /* ---------- الإرسال وحلقة الوكيل ---------- */
 async function send(text, opts = {}) {
   if (S.busy) return;
-  if (!S.settings.apiKey) { openSettings(); toast('أضف مفتاح Gemini أولاً'); return; }
   if (!text.trim() && !S.attachments.length) return;
+  if (isFree() && S.attachments.length) { toast('تحليل الصور والملفات يحتاج مفتاح Gemini المجاني', 3500, 'info'); return; }
   if (!S.current) newChat(true);
   const chat = S.current;
   if (!opts.retry) {
@@ -283,7 +356,7 @@ async function send(text, opts = {}) {
   const ctx = { sources: view.sources };
   try {
     for (let step = 0; step < 8; step++) {
-      const parts = await streamTurn(chat.contents, t => { view.text += t; paintBot(el, view, true); });
+      const parts = isFree() ? await freeTurn(chat.contents, t => { view.text += t; paintBot(el, view, true); }) : await streamTurn(chat.contents, t => { view.text += t; paintBot(el, view, true); });
       chat.contents.push({ role: 'model', parts: parts.length ? parts : [{ text: '' }] });
       const calls = parts.filter(p => p.functionCall);
       if (!calls.length) break;
@@ -321,6 +394,8 @@ function retryLast() {
 }
 function friendlyError(m) {
   if (/API key not valid|API_KEY_INVALID/i.test(m)) return 'مفتاح Gemini غير صحيح. افتح الإعدادات وتأكد منه.';
+  if (/free-busy/.test(m)) return 'النموذج المجاني مزدحم الآن. جرّب بعد لحظات، أو أضف مفتاح Gemini المجاني لسرعة أعلى.';
+  if (/^free /.test(m)) return 'تعذّر الوصول للنموذج المجاني مؤقتاً. حاول مرة أخرى.';
   if (/quota|RESOURCE_EXHAUSTED|429/i.test(m)) return 'وصلت للحد المجاني المؤقت. انتظر دقيقة أو اختر Flash-Lite.';
   if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'تعذّر الاتصال. تحقّق من الإنترنت.';
   if (/not found|is not supported/i.test(m)) return 'النموذج غير متاح لمفتاحك. اختر نموذجاً آخر من الأعلى.';
@@ -344,6 +419,14 @@ function persistChat() {
 function openChat(id) { S.current = S.chats.find(c => c.id === id); renderMessages(); renderPanel(); closeSide(); }
 
 /* ---------- Markdown ---------- */
+function unesc(s) { return s.replace(/&lt;|&gt;|&quot;|&#39;|&amp;/g, m => ({ '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' }[m])); }
+function hlCode(raw, lang) {
+  const hash = /^(py|python|bash|sh|shell|yaml|yml|ruby|r)$/i.test(lang || '');
+  const re = new RegExp(String.raw`(\/\/[^\n]*|\/\*[\s\S]*?\*\/${hash ? String.raw`|#[^\n]*` : ''})|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\`(?:\\.|[^\`\\])*\`)|\b(\d+(?:\.\d+)?)\b|\b(const|let|var|function|return|if|else|elif|for|while|class|import|from|export|default|async|await|new|def|print|True|False|None|true|false|null|undefined|try|catch|except|finally|in|of|this|self|public|private|static|void|int|string|fun|val)\b`, 'g');
+  let out = '', last = 0, m;
+  while ((m = re.exec(raw))) { out += esc(raw.slice(last, m.index)); const cls = m[1] ? 'c' : m[2] ? 's' : m[3] ? 'n' : 'k'; out += `<span class="hl-${cls}">${esc(m[0])}</span>`; last = re.lastIndex; }
+  return out + esc(raw.slice(last));
+}
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function inline(s) {
   return s.replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -354,7 +437,7 @@ function inline(s) {
 }
 function md(src) {
   const blocks = [];
-  let s = esc(src).replace(/```([\w+-]*)\n?([\s\S]*?)(```|$)/g, (_, l, c) => { blocks.push(`<div class="code"><header><span>${l || 'code'}</span><button data-copy>${icon('copy')}نسخ</button></header><pre><code>${c.replace(/\n$/, '')}</code></pre></div>`); return `\u0000${blocks.length - 1}\u0000`; });
+  let s = esc(src).replace(/```([\w+-]*)\n?([\s\S]*?)(```|$)/g, (_, l, c) => { blocks.push(`<div class="code"><header><span>${l || 'code'}</span><button data-copy>${icon('copy')}نسخ</button></header><pre><code>${hlCode(unesc(c.replace(/\n$/, '')), l)}</code></pre></div>`); return `\u0000${blocks.length - 1}\u0000`; });
   const lines = s.split('\n'), out = []; let list = null, table = [];
   const flushT = () => { if (!table.length) return; const rows = table.filter(r => !/^\|?[\s:|-]+\|?$/.test(r)); out.push('<div class="tbl"><table>' + rows.map((r, i) => '<tr>' + r.replace(/^\||\|$/g, '').split('|').map(c => i ? `<td>${inline(c.trim())}</td>` : `<th>${inline(c.trim())}</th>`).join('') + '</tr>').join('') + '</table></div>'); table = []; };
   const closeL = () => { if (list) { out.push(`</${list}>`); list = null; } };
@@ -405,7 +488,7 @@ function addBot(view, live) {
   $('#messages').appendChild(d); $('#welcome').hidden = true; paintBot(d, view, live); return d;
 }
 function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } }
-function paintBot(d, v, live) {
+function paintBot(d, v, live) { d.classList.toggle("live", !!live && !!v.text);
   const c = d.querySelector('.c');
   const steps = v.steps?.length ? `<div class="steps">${v.steps.map(s => `<div class="step ${s.run ? 'run' : ''}">${icon(s.run ? 'loader' : s.icon)}<span>${esc(s.label)}</span>${s.detail ? `<span class="q">· ${esc(s.detail)}</span>` : ''}</div>`).join('')}</div>` : '';
   const uniq = [...new Map((v.sources || []).map(s => [s.url, s])).values()].slice(0, 8);
@@ -414,8 +497,8 @@ function paintBot(d, v, live) {
   const head = `<div class="bhead">${live ? '<video src="av/work.mp4" autoplay loop muted playsinline></video>' : '<img src="av/avatar.png" alt="">'}<b>رفيق</b>${pp[0] !== 'general' ? `<span class="pname">${pp[1]}</span>` : ''}${v.at ? `<span>· ${new Date(v.at).toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}</span>` : (live ? '<span>· يكتب الآن</span>' : '')}</div>`;
   let body = '';
   if (v.text) body = `<div class="md">${md(v.text)}${live ? '<span class="cursor"></span>' : ''}</div>`;
-  else if (live && !v.steps?.length) body = `<div class="thinking"><span><i></i><i></i><i></i></span>يفكّر…</div>`;
-  else if (live) body = `<div class="thinking"><span><i></i><i></i><i></i></span>يعمل…</div>`;
+  else if (live && !v.steps?.length) body = `<div class="thinking"><span><i></i><i></i><i></i></span><em class="shim">يفكّر…</em></div>`;
+  else if (live) body = `<div class="thinking"><span><i></i><i></i><i></i></span><em class="shim">يعمل…</em></div>`;
   const err = v.error ? `<div class="err">${icon('alert')}<span>${esc(v.error)}</span><button data-retry>إعادة المحاولة</button></div>` : '';
   const act = !live && v.text ? `<div class="acts"><button data-a="copy" title="نسخ">${icon('copy')}</button><button data-a="speak" title="استمع">${icon('volume')}</button><button data-a="redo" title="إعادة التوليد">${icon('redo')}</button></div>` : '';
   c.innerHTML = head + steps + body + src + err + act;
@@ -678,7 +761,7 @@ $('#messages').addEventListener('click', e => {
 
 /* ---------- عنوان تلقائي ---------- */
 async function autoTitle(chat) {
-  if (chat.autoTitled || chat.view.length < 2) return; chat.autoTitled = true;
+  if (chat.autoTitled || chat.view.length < 2 || isFree()) return; chat.autoTitled = true;
   try {
     const first = chat.view.find(v => v.role === 'user')?.text || '', ans = (chat.view.find(v => v.role === 'bot')?.text || '').slice(0, 600);
     const r = await fetch(`${API}gemini-2.5-flash-lite:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.settings.apiKey },
@@ -711,6 +794,16 @@ $('#personaBtn').onclick = e => {
 
 /* ---------- المحادثة الصوتية ---------- */
 const V = { on: false, rec: null };
+async function micMeter(on) {
+  if (!on) { V.meterStop?.(); V.meterStop = null; if (VORB) VORB.level = 0; return; }
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const ac = new (window.AudioContext || window.webkitAudioContext)(), an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(st).connect(an);
+    const buf = new Uint8Array(an.fftSize); let raf;
+    const tick = () => { an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += ((v - 128) / 128) ** 2; const rms = Math.sqrt(sum / buf.length); if (VORB) VORB.level = Math.min(1, rms * 6); raf = requestAnimationFrame(tick); }; tick();
+    V.meterStop = () => { cancelAnimationFrame(raf); st.getTracks().forEach(t => t.stop()); ac.close(); };
+  } catch {}
+}
 function vset(state, text) { const el = $('#voice'); el.className = state; if (VORB) VORB.target = state === 'speak' ? 1.2 : state === 'think' ? .9 : .5;
   const av = $('#voiceAv'), want = state === 'speak' ? 'happy' : 'work'; if (!av.src.endsWith(want + '.mp4')) { av.src = `av/${want}.mp4`; av.poster = `av/${want}.jpg`; av.play().catch(() => {}); } $('#voiceState').textContent = { listen: 'أستمع…', think: 'أفكّر…', speak: 'أتحدّث…' }[state] || ''; if (text !== undefined) $('#voiceText').textContent = text; }
 function vlisten() {
@@ -739,11 +832,10 @@ function vspeak(t, done) {
   const vv = speechSynthesis.getVoices().find(x => x.lang.startsWith(u.lang.slice(0, 2))); if (vv) u.voice = vv;
   u.onend = u.onerror = () => V.on && done(); speechSynthesis.speak(u);
 }
-function stopVoice() { V.on = false; V.rec?.abort?.(); speechSynthesis?.cancel(); $('#voice').hidden = true; $('#voiceMode').classList.remove('on'); }
+function stopVoice() { micMeter(false); V.on = false; V.rec?.abort?.(); speechSynthesis?.cancel(); $('#voice').hidden = true; $('#voiceMode').classList.remove('on'); }
 $('#voiceMode').onclick = () => {
   if (!SR) return toast('المحادثة الصوتية تحتاج Chrome أو Safari');
-  if (!S.settings.apiKey) return openSettings();
-  V.on = true; $('#voice').hidden = false; $('#voiceMode').classList.add('on'); paintIcons($('#voice')); vlisten();
+  micMeter(true); V.on = true; $('#voice').hidden = false; $('#voiceMode').classList.add('on'); paintIcons($('#voice')); vlisten();
 };
 $('#voiceClose').onclick = stopVoice;
 
@@ -758,6 +850,7 @@ $('#moreBtn').onclick = e => {
 
 /* ---------- اقتراحات المتابعة ---------- */
 async function followUps(chat, view, el) {
+  if (isFree()) return;
   if (chat !== S.current || chat.view[chat.view.length - 1] !== view) return;
   try {
     const q = [...chat.view].reverse().find(v => v.role === 'user')?.text || '';
@@ -817,7 +910,11 @@ $('#testKey').onclick = async () => {
 class Orb {
   constructor(cv) {
     this.cv = cv; this.ctx = cv.getContext('2d'); this.e = .35; this.target = .35; this.t = Math.random() * 100;
-    this.cols = ['#67e8f9', '#5eead4', '#86efac', '#93c5fd', '#c4b5fd', '#f0abfc', '#f9a8d4'];
+    const h = new Date().getHours(); // ألوان هادئة تتغيّر بلطف مع وقت اليوم
+    this.cols = h >= 5 && h < 12 ? ['#9bd7e8', '#a8dcc8', '#b6d3f0', '#c9c2ef', '#e6c6de', '#a9c7f2', '#cfe3d8']
+      : h >= 12 && h < 18 ? ['#8fd3e6', '#9fd8c3', '#a9c9f2', '#bdb6ee', '#dcbfe3', '#9fbef0', '#c4dfe9']
+      : ['#8ec9e6', '#93c9bd', '#9db8ea', '#b2a8e6', '#d1b3dc', '#8fb0e8', '#b9cfe8'];
+    this.level = 0; this.slow = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.parts = Array.from({ length: 26 }, () => ({ a: Math.random() * 6.28, r: .55 + Math.random() * .6, s: (Math.random() - .5) * .002, z: Math.random() }));
     const loop = () => { this.draw(); this.raf = requestAnimationFrame(loop); }; loop();
   }
@@ -825,7 +922,8 @@ class Orb {
   draw() {
     if (!this.cv.offsetParent) return;
     const [W, H] = this.size(); if (!W) return; const c = this.ctx, cx = W / 2, cy = H / 2, R = Math.min(W, H) * .3;
-    this.e += (this.target - this.e) * .04; const e = this.e; this.t += .006 + e * .022; const t = this.t;
+    if (document.hidden) return;
+    this.e += (Math.max(this.target, this.level * 1.4) - this.e) * .06; const e = this.e; this.t += (.006 + e * .022) * (this.slow ? .35 : 1); const t = this.t;
     c.clearRect(0, 0, W, H);
     const g = c.createRadialGradient(cx, cy, R * .2, cx, cy, R * 1.9); g.addColorStop(0, 'rgba(56,189,248,.10)'); g.addColorStop(.5, 'rgba(139,92,246,.06)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -842,8 +940,8 @@ class Orb {
       const ph = k * 1.1, n = 3 + (k % 3), amp = R * (.07 + e * .12) * (1 + .3 * Math.sin(t * .7 + k));
       c.beginPath();
       for (let i = 0; i <= 160; i++) { const a = i / 160 * Math.PI * 2; const rr = R + Math.sin(a * n + t * (1 + k * .15) + ph) * amp + Math.cos(a * 2 - t * .8 + ph) * amp * .5; const x = cx + Math.cos(a + t * .1 * (k % 2 ? 1 : -1)) * rr, y = cy + Math.sin(a + t * .1 * (k % 2 ? 1 : -1)) * rr; i ? c.lineTo(x, y) : c.moveTo(x, y); }
-      c.shadowColor = this.cols[k]; c.shadowBlur = R * .18; c.strokeStyle = this.cols[k] + '22'; c.lineWidth = R * (.09 + .04 * Math.sin(t * .8 + k)); c.stroke();
-      c.shadowBlur = R * .1; c.strokeStyle = this.cols[k] + 'a0'; c.lineWidth = R * (.01 + .006 * Math.sin(t + k)) + 1; c.stroke();
+      c.shadowColor = this.cols[k]; c.shadowBlur = R * .12; c.strokeStyle = this.cols[k] + '16'; c.lineWidth = R * (.08 + .03 * Math.sin(t * .8 + k)); c.stroke();
+      c.shadowBlur = R * .06; c.strokeStyle = this.cols[k] + '70'; c.lineWidth = R * (.008 + .005 * Math.sin(t + k)) + .8; c.stroke();
     }
     c.shadowBlur = 0;
     // لمعة زجاجية
@@ -901,4 +999,4 @@ paintIcons(); syncToggles();
 S.reminders.forEach(schedule);
 S.current = null;
 renderMessages(); renderPanel(); setSendState(); syncMode();
-if (!S.settings.apiKey) setTimeout(openSettings, 500);
+if (!S.settings.apiKey && !store.get('freeHint', false)) { store.set('freeHint', true); setTimeout(() => toast('رفيق يعمل مجاناً الآن. أضف مفتاح Gemini المجاني لتفعيل البحث والأدوات', 6000, 'info'), 1200); }
