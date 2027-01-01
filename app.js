@@ -997,7 +997,7 @@ async function loadWx() {
 if ($('#wdWeather')) $('#wdWeather').onclick = () => { const w = store.get('wx', null); if (w && Date.now() - w.at < 30 * 60e3) send('كيف الطقس اليوم وبكرة في موقعي؟'); else loadWx(); };
 
 /* ---------- التشغيل ---------- */
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+/* تسجيل service worker في index.html مع فحص تحديث قسري */
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', syncToggles);
 paintIcons(); syncToggles();
 S.reminders.forEach(schedule);
