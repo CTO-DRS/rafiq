@@ -240,6 +240,8 @@ const I = {
   reply: '<svg viewBox="0 0 24 24"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>',
   verified: '<svg viewBox="0 0 24 24"><path d="M12 2l2.4 1.8 3-.2 1 2.8 2.6 1.6-.8 2.9.8 2.9-2.6 1.6-1 2.8-3-.2L12 22l-2.4-1.8-3 .2-1-2.8-2.6-1.6.8-2.9-.8-2.9 2.6-1.6 1-2.8 3 .2z"/><path d="m8.5 12 2.5 2.5 4.5-5" stroke="#fff" stroke-width="2" fill="none"/></svg>',
   lang: '<svg viewBox="0 0 24 24"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>',
+  menu2: '<svg viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></svg>',
+  userplus: '<svg viewBox="0 0 24 24"><circle cx="13" cy="9" r="3.5"/><path d="M6.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="6" cy="15" r="3.6" fill="var(--bg)"/><path d="M6 13.3v3.4M4.3 15h3.4"/></svg>',
   alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>'
 };
 const icon = n => I[n] || '';
@@ -381,6 +383,7 @@ function renderMessages() {
   const box = $('#messages'); box.innerHTML = '';
   const v = S.current?.view || [];
   $('#welcome').hidden = v.length > 0;
+  $('.top').classList.toggle('solid', v.length > 0);
   $('#greet').textContent = greet(); $('#greetSub').textContent = greetSub(); if (!v.length) renderToday();
   let ui = -1;
   for (const m of v) {
@@ -432,6 +435,7 @@ function setSendState() {
   const b = $('#sendBtn'); b.innerHTML = icon(S.busy ? 'stop' : 'up'); b.classList.toggle('stop', S.busy);
   const empty = !S.busy && !$('#input').value.trim() && !S.attachments.length;
   b.disabled = false; b.classList.toggle('voice', empty); if (empty) b.innerHTML = icon('wave'); b.title = empty ? 'محادثة صوتية' : 'إرسال';
+  ORB.forEach(o => o.target = S.busy ? 1 : .35);
   $('#composer').classList.toggle('busy', S.busy);
 }
 
@@ -607,7 +611,7 @@ $('#modelPill').onclick = e => {
   const r = e.currentTarget.getBoundingClientRect(); m.style.top = r.bottom + 6 + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px'; m.hidden = false;
 };
 $('#modelMenu').onclick = e => { const pb = e.target.closest('[data-p]'); if (pb) { $('#modelMenu').hidden = true; return $('#modelMenu')._pick(pb); } const b = e.target.closest('[data-m]'); if (!b) return; $('#modelMenu').hidden = true; if (b.dataset.m === 'custom') return openSettings(); S.settings.model = b.dataset.m; saveSettings(); toast('تم التبديل إلى ' + modelTitle()); };
-document.addEventListener('click', e => { if (!e.target.closest('#modelMenu,#modelPill,#personaBtn,#moreBtn')) $('#modelMenu').hidden = true; });
+document.addEventListener('click', e => { if (!e.target.closest('#modelMenu,#modelPill,#personaBtn,#moreBtn,#modeChip')) $('#modelMenu').hidden = true; });
 
 /* ---------- الإدخال ---------- */
 const input = $('#input');
@@ -695,7 +699,7 @@ const shareChat = async () => {
 /* ---------- الشخصيات ---------- */
 function openMenu(anchor, html, onPick) {
   const m = $('#modelMenu'); m.innerHTML = html; m._pick = onPick;
-  const r = anchor.getBoundingClientRect(); m.hidden = false;
+  const r = anchor.getBoundingClientRect(); m.hidden = false; m.style.left = 'auto'; m.style.bottom = 'auto';
   const h = m.offsetHeight; m.style.top = (r.bottom + h + 8 > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
   m.style.right = Math.max(8, innerWidth - r.right) + 'px';
 }
@@ -707,7 +711,7 @@ $('#personaBtn').onclick = e => {
 
 /* ---------- المحادثة الصوتية ---------- */
 const V = { on: false, rec: null };
-function vset(state, text) { const el = $('#voice'); el.className = state;
+function vset(state, text) { const el = $('#voice'); el.className = state; if (VORB) VORB.target = state === 'speak' ? 1.2 : state === 'think' ? .9 : .5;
   const av = $('#voiceAv'), want = state === 'speak' ? 'happy' : 'work'; if (!av.src.endsWith(want + '.mp4')) { av.src = `av/${want}.mp4`; av.poster = `av/${want}.jpg`; av.play().catch(() => {}); } $('#voiceState').textContent = { listen: 'أستمع…', think: 'أفكّر…', speak: 'أتحدّث…' }[state] || ''; if (text !== undefined) $('#voiceText').textContent = text; }
 function vlisten() {
   if (!V.on) return;
@@ -809,8 +813,66 @@ $('#testKey').onclick = async () => {
   try { const r = await fetch(`${API.replace('models/', '')}models?pageSize=1`, { headers: { 'x-goog-api-key': k } }); toast(r.ok ? 'المفتاح يعمل ✓' : 'المفتاح غير صالح', 3000); } catch { toast('تعذّر الاتصال'); }
 };
 
+/* ---------- كرة الطاقة ---------- */
+class Orb {
+  constructor(cv) {
+    this.cv = cv; this.ctx = cv.getContext('2d'); this.e = .35; this.target = .35; this.t = Math.random() * 100;
+    this.cols = ['#67e8f9', '#5eead4', '#86efac', '#93c5fd', '#c4b5fd', '#f0abfc', '#f9a8d4'];
+    this.parts = Array.from({ length: 26 }, () => ({ a: Math.random() * 6.28, r: .55 + Math.random() * .6, s: (Math.random() - .5) * .002, z: Math.random() }));
+    const loop = () => { this.draw(); this.raf = requestAnimationFrame(loop); }; loop();
+  }
+  size() { const r = this.cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); if (this.cv.width !== Math.round(r.width * d)) { this.cv.width = Math.round(r.width * d); this.cv.height = Math.round(r.height * d); } return [this.cv.width, this.cv.height]; }
+  draw() {
+    if (!this.cv.offsetParent) return;
+    const [W, H] = this.size(); if (!W) return; const c = this.ctx, cx = W / 2, cy = H / 2, R = Math.min(W, H) * .3;
+    this.e += (this.target - this.e) * .04; const e = this.e; this.t += .006 + e * .022; const t = this.t;
+    c.clearRect(0, 0, W, H);
+    const g = c.createRadialGradient(cx, cy, R * .2, cx, cy, R * 1.9); g.addColorStop(0, 'rgba(56,189,248,.10)'); g.addColorStop(.5, 'rgba(139,92,246,.06)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.globalCompositeOperation = 'lighter';
+    // الموجات الخارجية الخافتة
+    c.lineWidth = Math.max(1, W / 900);
+    for (let k = 0; k < 14; k++) {
+      c.beginPath();
+      for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2; const rr = R * (1.12 + k * .018) + Math.sin(a * 5 + t * 1.3 + k * .4) * R * (.05 + e * .07) + Math.sin(a * 9 - t * 2 + k) * R * .02 * (1 + e); const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+      c.strokeStyle = `rgba(147,197,253,${.05 - k * .003})`; c.stroke();
+    }
+    // الحلقات المتشابكة
+    for (let k = 0; k < this.cols.length; k++) {
+      const ph = k * 1.1, n = 3 + (k % 3), amp = R * (.07 + e * .12) * (1 + .3 * Math.sin(t * .7 + k));
+      c.beginPath();
+      for (let i = 0; i <= 160; i++) { const a = i / 160 * Math.PI * 2; const rr = R + Math.sin(a * n + t * (1 + k * .15) + ph) * amp + Math.cos(a * 2 - t * .8 + ph) * amp * .5; const x = cx + Math.cos(a + t * .1 * (k % 2 ? 1 : -1)) * rr, y = cy + Math.sin(a + t * .1 * (k % 2 ? 1 : -1)) * rr; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+      c.shadowColor = this.cols[k]; c.shadowBlur = R * .18; c.strokeStyle = this.cols[k] + '22'; c.lineWidth = R * (.09 + .04 * Math.sin(t * .8 + k)); c.stroke();
+      c.shadowBlur = R * .1; c.strokeStyle = this.cols[k] + 'a0'; c.lineWidth = R * (.01 + .006 * Math.sin(t + k)) + 1; c.stroke();
+    }
+    c.shadowBlur = 0;
+    // لمعة زجاجية
+    const sh = c.createRadialGradient(cx - R * .3, cy - R * .4, 0, cx, cy, R * 1.05); sh.addColorStop(0, 'rgba(255,255,255,.06)'); sh.addColorStop(.7, 'rgba(255,255,255,.015)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = sh; c.beginPath(); c.arc(cx, cy, R * 1.05, 0, 7); c.fill();
+    // جسيمات
+    for (const p of this.parts) { p.a += p.s * (1 + e * 3); const rr = R * (1.25 + p.r * .55 + Math.sin(t + p.z * 9) * .05); const x = cx + Math.cos(p.a) * rr, y = cy + Math.sin(p.a) * rr; c.fillStyle = `rgba(200,220,255,${.15 + p.z * .35})`; c.beginPath(); c.arc(x, y, (1 + p.z * 1.6) * (W / 700), 0, 7); c.fill(); }
+    c.globalCompositeOperation = 'source-over';
+  }
+}
+const ORB = []; let VORB = null;
+if ($('#orb')) { ORB.push(new Orb($('#orb'))); $('#orb').onclick = () => $('#voiceMode').click(); }
+if ($('#vorbc')) { VORB = new Orb($('#vorbc')); }
+
+/* ---------- وضع الاستجابة ---------- */
+const MODES = [['gemini-2.5-flash-lite', 'فوري', 'أسرع رد وأعلى حد مجاني'], ['gemini-2.5-flash', 'ذكي', 'سريع وذكي، متوازن'], ['gemini-2.5-pro', 'عميق', 'تفكير أعمق للمهام المعقدة']];
+function syncMode() { if (!$('#modeChip')) return; const m = MODES.find(x => x[0] === S.settings.model); $('#modeLabel').textContent = m ? m[1] : 'مخصص'; $('#modeChip').classList.toggle('web', !!S.settings.webMode); }
+if ($('#modeChip')) $('#modeChip').onclick = e => {
+  e.stopPropagation(); const m = $('#modelMenu'); if (!m.hidden) { m.hidden = true; return; }
+  const pp = PERSONAS.find(p => p[0] === S.settings.persona) || PERSONAS[0];
+  const html = `<div class="mm-h">وضع الاستجابة</div>` + MODES.map(x => `<button data-p="m:${x[0]}" class="${S.settings.model === x[0] ? 'sel' : ''}"><span><b>${x[1]}</b><small>${x[2]}</small></span><span class="ck">${icon('check')}</span></button>`).join('') +
+    `<div class="mm-h">أدوات</div><button data-p="web" class="${S.settings.webMode ? 'sel' : ''}"><span style="display:flex;gap:10px;align-items:center">${icon('globe')}<b>البحث في الويب دائماً</b></span><span class="ck">${icon('check')}</span></button>` +
+    `<button data-p="persona"><span style="display:flex;gap:10px;align-items:center">${icon('user')}<b>الشخصية: ${pp[1]}</b></span></button>`;
+  openMenu(e.currentTarget, html, b => { const p = b.dataset.p; if (p.startsWith('m:')) { S.settings.model = p.slice(2); saveSettings(); syncMode(); toast('الوضع: ' + $('#modeLabel').textContent); } else if (p === 'web') { S.settings.webMode = !S.settings.webMode; saveSettings(); syncMode(); toast(S.settings.webMode ? 'البحث في الويب مفعّل' : 'البحث عند الحاجة فقط'); } else { setTimeout(() => $('#personaBtn').onclick({ stopPropagation() {}, currentTarget: $('#modeChip') }), 0); } });
+};
+
 /* ---------- لوحة اليوم ---------- */
 function renderToday() {
+  if (!$('#today')) return;
   const d = new Date();
   $('#wdDay').textContent = d.toLocaleDateString('ar-SA-u-nu-latn', { weekday: 'long' });
   $('#wdGreg').textContent = d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' });
@@ -830,7 +892,7 @@ async function loadWx() {
   if (r.error) { $('#wdSky').textContent = 'اسمح بالموقع لعرض الطقس'; return; }
   const w = { temp: r.now.temp, sky: r.now.sky, place: '', at: Date.now() }; store.set('wx', w); S.settings.wxOk = true; store.set('settings', S.settings); paintWx(w);
 }
-$('#wdWeather').onclick = () => { const w = store.get('wx', null); if (w && Date.now() - w.at < 30 * 60e3) send('كيف الطقس اليوم وبكرة في موقعي؟'); else loadWx(); };
+if ($('#wdWeather')) $('#wdWeather').onclick = () => { const w = store.get('wx', null); if (w && Date.now() - w.at < 30 * 60e3) send('كيف الطقس اليوم وبكرة في موقعي؟'); else loadWx(); };
 
 /* ---------- التشغيل ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
@@ -838,5 +900,5 @@ matchMedia('(prefers-color-scheme: light)').addEventListener('change', syncToggl
 paintIcons(); syncToggles();
 S.reminders.forEach(schedule);
 S.current = null;
-renderMessages(); renderPanel(); setSendState();
+renderMessages(); renderPanel(); setSendState(); syncMode();
 if (!S.settings.apiKey) setTimeout(openSettings, 500);

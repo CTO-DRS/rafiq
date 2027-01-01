@@ -57,49 +57,25 @@
 
   <main id="main">
     <header class="top">
-      <div class="island">
-        <div class="isl-side">
-          <button class="gbtn" id="openSide" data-i="menu" title="القائمة"></button>
+      <div class="island fl">
+        <div class="fl-side">
+          <button class="orbtn" id="openSide" data-i="menu2" title="القائمة"></button>
+          <button class="orbtn" id="newChatTop" data-i="userplus" title="محادثة جديدة"></button>
         </div>
-        <button class="who" id="modelPill">
+        <button class="who" id="modelPill" title="النموذج">
           <span class="who-av"><span class="ring"></span><video id="hdrAv" src="av/idle.mp4" poster="av/idle.jpg" autoplay loop muted playsinline></video><i class="live"></i></span>
-          <span class="who-t">
-            <b>رفيق <span class="verified" data-i="verified"></span></b>
-            <small><span class="state"><i></i><span id="statusText">جاهز</span></span><span class="sep"></span><span id="modelLabel">Gemini 2.5 Flash</span><span data-i="chev"></span></small>
-          </span>
+          <span class="who-st"><span id="statusText">جاهز</span><span id="modelLabel" hidden>Gemini</span></span>
         </button>
-        <div class="isl-side end">
-          <div class="gpill">
-            <button id="newChatTop" data-i="edit" title="محادثة جديدة"></button>
-            <span class="gdiv"></span>
-            <button id="moreBtn" data-i="more" title="المزيد"></button>
-          </div>
+        <div class="fl-side end">
+          <button class="orbtn spark" id="moreBtn" data-i="sparkle" title="المزيد"></button>
         </div>
-        <div class="progress"><i></i></div>
       </div>
     </header>
 
     <section id="scroll">
-      <div id="welcome" class="welcome">
-        <div class="hello">
-          <div class="hero-av"><span class="halo"></span><video src="av/play.mp4" poster="av/play.jpg" autoplay loop muted playsinline></video></div>
-          <div class="bubble"><b id="greet">أهلاً</b><span id="greetSub">أنا رفيق، جاهز أساعدك في أي شيء.</span></div>
-        </div>
-        <div class="today" id="today">
-          <div class="wd wd-date"><small id="wdDay">اليوم</small><b id="wdGreg">—</b><span id="wdHijri">—</span></div>
-          <button class="wd wd-weather" id="wdWeather"><small>الطقس</small><b id="wdTemp">—</b><span id="wdSky">اضغط لعرض طقس موقعك</span></button>
-          <button class="wd wd-tasks" data-go="tasks"><small>المهام</small><b id="wdTasks">0</b><span id="wdTasksSub">لا مهام مفتوحة</span></button>
-          <button class="wd wd-rem" data-go="tasks"><small>التذكير القادم</small><b id="wdRem">—</b><span id="wdRemSub">لا تذكيرات</span></button>
-        </div>
-        <div class="tiles-h">ماذا تريد أن نفعل؟</div>
-        <div class="cards">
-          <button data-q="أعطني ملخصي اليومي: الطقس في موقعي، مهامي المفتوحة، تذكيراتي، وأهم 3 أخبار اليوم باختصار" style="--g1:#f59e0b;--g2:#f97316"><span data-i="sun2"></span><b>ملخصي اليومي</b><small>طقس، مهام، أخبار</small></button>
-          <button data-q="ابحث عن آخر أخبار الذكاء الاصطناعي هذا الأسبوع ولخّصها" style="--g1:#3b82f6;--g2:#06b6d4"><span data-i="globe"></span><b>ابحث في الإنترنت</b><small>معلومات حديثة بمصادر</small></button>
-          <button data-q="ذكّرني بعد 30 دقيقة أن أراجع بريدي" style="--g1:#ec4899;--g2:#8b5cf6"><span data-i="bell"></span><b>اضبط تذكيراً</b><small>إشعار في وقته</small></button>
-          <button data-q="اكتب لي بريداً احترافياً أطلب فيه اجتماعاً مع عميل" style="--g1:#10b981;--g2:#22d3ee"><span data-i="pen"></span><b>اكتب لي</b><small>بريد، منشور، رسالة</small></button>
-          <button data-q="/ترجم " data-slash="1" style="--g1:#6366f1;--g2:#a855f7"><span data-i="lang"></span><b>ترجم</b><small>عربي ⇄ إنجليزي</small></button>
-          <button data-voice="1" style="--g1:#0ea5e9;--g2:#3b82f6"><span data-i="wave"></span><b>كلّمني</b><small>محادثة صوتية</small></button>
-        </div>
+      <div id="welcome" class="welcome orbwrap">
+        <canvas id="orb" title="اضغط للتحدث"></canvas>
+        <div class="orb-txt"><b id="greet">أهلاً</b><span id="greetSub"></span></div>
       </div>
       <div id="messages"></div>
       <button id="toBottom" class="tobottom" hidden data-i="down" title="للأسفل"></button>
@@ -109,7 +85,7 @@
       <form id="composer"><span class="glow"></span>
         <div id="attachPreview"></div>
         <div id="slash" class="slash" hidden></div>
-        <textarea id="input" rows="1" placeholder="اسأل رفيق أي شيء…"></textarea>
+        <textarea id="input" rows="1" placeholder="كيف يمكنني مساعدتك؟"></textarea>
         <div class="bar">
           <label class="ib sm" title="إرفاق"><span data-i="clip"></span><input type="file" id="fileInput" accept="image/*,application/pdf,text/*" multiple hidden></label>
           <button type="button" class="chip-t" id="personaBtn" title="الشخصية"><span data-i="user"></span><span id="personaLabel">رفيق</span></button>
@@ -128,7 +104,7 @@
 <div id="modelMenu" class="menu" hidden></div>
 <div id="voice" hidden>
   <button class="ib vclose" id="voiceClose" data-i="x"></button>
-  <div class="vorb"><i></i><i></i><video id="voiceAv" src="av/work.mp4" poster="av/work.jpg" autoplay loop muted playsinline></video></div>
+  <canvas id="vorbc"></canvas><div class="vorb" hidden><i></i><i></i><video id="voiceAv" src="av/work.mp4" poster="av/work.jpg" autoplay loop muted playsinline></video></div>
   <div class="vstate" id="voiceState">أستمع…</div>
   <div class="vtext" id="voiceText"></div>
   <div class="vhint">تحدّث بشكل طبيعي. اضغط × للإنهاء.</div>
