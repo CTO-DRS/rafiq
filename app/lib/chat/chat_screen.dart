@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../agent/agent_service.dart';
@@ -18,6 +16,7 @@ import '../voice/voice_service.dart';
 import 'approval.dart';
 import 'model_settings_tile.dart';
 import 'reminders_tile.dart';
+import 'ui_widgets.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -77,10 +76,16 @@ class _ChatScreenState extends State<ChatScreen> {
   late final WebSearch _webSearch = widget.webSearch ?? WebSearch();
   late final VoiceService _voice = widget.voice ?? ChannelVoiceService();
   final _apiKeyInput = TextEditingController();
+  bool _hasText = false;
+  int _avatar = 0;
 
   @override
   void initState() {
     super.initState();
+    _input.addListener(() {
+      final has = _input.text.trim().isNotEmpty;
+      if (has != _hasText && mounted) setState(() => _hasText = has);
+    });
     _loadMemory();
     _loadSettings();
     _loadReminders(reschedule: true);
@@ -107,6 +112,8 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() {
         _reminders = reminders;
         _dailySummaryOn = prefs.getBool('rafiq.daily.summary.v1') ?? false;
+        _avatar = (prefs.getInt('rafiq.avatar.v1') ?? 0)
+            .clamp(0, rafiqAvatarChoices.length - 1);
       });
       // المنبهات لا تنجو من إعادة تشغيل الهاتف؛ فتح التطبيق
       // يعيد جدولة القادم. الماضي يبقى ظاهراً متأخراً لا يُحذف.
@@ -183,6 +190,48 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _saveSettings(ModelSettings settings) async {
     setState(() => _settings = settings);
     await _settingsStore.save(settings);
+  }
+
+  Future<void> _saveAvatar(int index) async {
+    setState(() => _avatar = index);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('rafiq.avatar.v1', index);
+  }
+
+  void _pickAvatar() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: RafiqTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(0, 18, 0, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: Text(
+                  'اختر أفاتار رفيق',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(height: 14),
+              AvatarPicker(
+                selected: _avatar,
+                onChanged: (index) {
+                  _saveAvatar(index);
+                  Navigator.pop(context);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   ModelClient _client() {
@@ -341,7 +390,8 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       drawer: _drawer(context),
-      body: SafeArea(
+      body: AuroraBackground(
+        child: SafeArea(
         child: Column(
           children: [
             _header(context),
@@ -364,135 +414,235 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
             _composer(),
           ],
+          ),
         ),
       ),
     );
   }
 
   Widget _header(BuildContext context) {
-    return SizedBox(
-      height: PixelBudget.headerHeight,
-      child: Row(
-        children: [
-          Builder(
-            builder: (context) => IconButton(
-              iconSize: 24,
-              constraints: const BoxConstraints.tightFor(
-                width: PixelBudget.touchTarget,
-                height: PixelBudget.touchTarget,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: GlassCard(
+        radius: 999,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: SizedBox(
+          height: PixelBudget.headerHeight - 16,
+          child: Row(
+            children: [
+              Builder(
+                builder: (context) => IconButton(
+                  iconSize: 24,
+                  constraints: const BoxConstraints.tightFor(
+                    width: PixelBudget.touchTarget,
+                    height: PixelBudget.touchTarget,
+                  ),
+                  tooltip: 'القائمة',
+                  icon: const Icon(Icons.menu),
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                ),
               ),
-              tooltip: 'القائمة',
-              icon: const Icon(Icons.menu),
-              onPressed: () => Scaffold.of(context).openDrawer(),
-            ),
-          ),
-          const CircleAvatar(
-            radius: PixelBudget.avatarSize / 2,
-            backgroundColor: RafiqTheme.surface,
-            child: Icon(Icons.pets, size: 20, color: RafiqTheme.accent),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'رفيق',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+              InkWell(
+                key: const Key('header-avatar'),
+                customBorder: const CircleBorder(),
+                onTap: _pickAvatar,
+                child: RafiqAvatar(choice: _avatar),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'رفيق',
+                      style: TextStyle(
+                        fontSize: 16,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      _settings.isFree
+                          ? 'مجاني · عبر Pollinations'
+                          : 'Gemini · بمفتاحك',
+                      style: const TextStyle(
+                        color: RafiqTheme.muted,
+                        fontSize: 11,
+                        height: 1.15,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  _settings.isFree
-                      ? 'مجاني · عبر Pollinations'
-                      : 'Gemini · بمفتاحك',
-                  style: const TextStyle(color: RafiqTheme.muted, fontSize: 12),
+              ),
+              IconButton(
+                constraints: const BoxConstraints.tightFor(
+                  width: PixelBudget.touchTarget,
+                  height: PixelBudget.touchTarget,
                 ),
-              ],
-            ),
+                tooltip: 'محادثة جديدة',
+                icon: const Icon(Icons.add),
+                onPressed: () => setState(_messages.clear),
+              ),
+            ],
           ),
-          IconButton(
-            constraints: const BoxConstraints.tightFor(
-              width: PixelBudget.touchTarget,
-              height: PixelBudget.touchTarget,
-            ),
-            tooltip: 'محادثة جديدة',
-            icon: const Icon(Icons.add),
-            onPressed: () => setState(_messages.clear),
-          ),
-        ],
+        ),
       ),
     );
   }
 
   Widget _welcome(BuildContext context) {
-    final orb = PixelBudget.orbSize(MediaQuery.sizeOf(context));
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              key: const Key('orb'),
-              width: orb,
-              height: orb,
-              child: const CustomPaint(painter: _OrbPainter()),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'أهلاً، أنا رفيق',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'مساعدك الشخصي. ذاكرتك مشفرة على جهازك، '
-              'ولا فعل مدمر أو خارجي بلا موافقتك.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: RafiqTheme.muted),
-            ),
-          ],
+    const suggestions = [
+      'ذكرني بعد ساعة بالدواء',
+      'ملخص اليوم',
+      'ابحث عن عاصمة السعودية',
+      'احفظ: أحب القهوة العربية',
+    ];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 16),
+      children: [
+        RiseIn(
+          child: Row(
+            children: [
+              RafiqAvatar(size: 52, choice: _avatar),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'اختر أفاتاري',
+                  style: TextStyle(
+                    color: RafiqTheme.muted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: 12),
+        RiseIn(
+          index: 1,
+          child: AvatarPicker(selected: _avatar, onChanged: _saveAvatar),
+        ),
+        const SizedBox(height: 24),
+        const RiseIn(
+          child: Text(
+            'أهلاً، أنا رفيق',
+            style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
+          ),
+        ),
+        const SizedBox(height: 8),
+        const RiseIn(
+          index: 1,
+          child: Text(
+            'مساعدك الشخصي. ذاكرتك مشفرة على جهازك، '
+            'ولا فعل مدمر أو خارجي بلا موافقتك.',
+            style: TextStyle(color: RafiqTheme.muted, fontSize: 15, height: 1.6),
+          ),
+        ),
+        const SizedBox(height: 22),
+        for (var i = 0; i < suggestions.length; i++)
+          RiseIn(
+            index: i + 2,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: GlassCard(
+                radius: 18,
+                child: ListTile(
+                  minTileHeight: PixelBudget.touchTarget,
+                  leading: const Icon(
+                    Icons.auto_awesome_outlined,
+                    color: RafiqTheme.accent,
+                  ),
+                  title: Text(suggestions[i]),
+                  trailing: const Icon(
+                    Icons.arrow_outward,
+                    size: 18,
+                    color: RafiqTheme.muted,
+                  ),
+                  // الاقتراح يملأ خانة الكتابة فقط، والإرسال بيدك.
+                  onTap: () {
+                    _input.text = suggestions[i];
+                    _input.selection = TextSelection.collapsed(
+                      offset: suggestions[i].length,
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
   Widget _list() {
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
       itemCount: _messages.length,
       itemBuilder: (context, index) {
         final message = _messages[index];
-        return Align(
-          alignment: message.fromUser
-              ? AlignmentDirectional.centerEnd
-              : AlignmentDirectional.centerStart,
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            constraints: const BoxConstraints(maxWidth: 520),
-            decoration: BoxDecoration(
-              color: message.fromUser
-                  ? RafiqTheme.accent.withValues(alpha: 0.18)
-                  : RafiqTheme.surface,
-              border: Border.all(color: RafiqTheme.line),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SelectableText(message.text),
-                if (!message.fromUser && message.text.trim().isNotEmpty)
-                  IconButton(
-                    constraints: const BoxConstraints.tightFor(
-                      width: PixelBudget.touchTarget,
-                      height: PixelBudget.touchTarget,
-                    ),
-                    tooltip: 'استمع للرد',
-                    icon: const Icon(Icons.volume_up_outlined, size: 20),
-                    onPressed: () => _speak(message.text),
+        final typing = !message.fromUser && message.text.isEmpty && _busy;
+        return RiseIn(
+          index: index,
+          child: Align(
+            alignment: message.fromUser
+                ? AlignmentDirectional.centerEnd
+                : AlignmentDirectional.centerStart,
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+              constraints: BoxConstraints(
+                maxWidth: PixelBudget.bubbleWidth(MediaQuery.sizeOf(context)),
+              ),
+              decoration: BoxDecoration(
+                gradient: message.fromUser ? RafiqTheme.bubbleGradient : null,
+                color: message.fromUser
+                    ? null
+                    : RafiqTheme.surface.withValues(alpha: 0.92),
+                border: Border.all(
+                  color: message.fromUser
+                      ? RafiqTheme.accent.withValues(alpha: 0.45)
+                      : RafiqTheme.line,
+                ),
+                borderRadius: BorderRadiusDirectional.only(
+                  topStart: const Radius.circular(20),
+                  topEnd: const Radius.circular(20),
+                  bottomStart: Radius.circular(message.fromUser ? 20 : 6),
+                  bottomEnd: Radius.circular(message.fromUser ? 6 : 20),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
                   ),
-              ],
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (typing)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 4),
+                      child: TypingDots(),
+                    )
+                  else
+                    SelectableText(
+                      message.text,
+                      style: const TextStyle(fontSize: 15, height: 1.55),
+                    ),
+                  if (!message.fromUser && message.text.trim().isNotEmpty)
+                    IconButton(
+                      constraints: const BoxConstraints.tightFor(
+                        width: PixelBudget.touchTarget,
+                        height: PixelBudget.touchTarget,
+                      ),
+                      tooltip: 'استمع للرد',
+                      icon: const Icon(Icons.volume_up_outlined, size: 20),
+                      onPressed: () => _speak(message.text),
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -513,14 +663,11 @@ class _ChatScreenState extends State<ChatScreen> {
           constraints: const BoxConstraints(
             maxWidth: PixelBudget.composerMaxWidth,
           ),
-          child: Container(
+          child: GlassCard(
             key: const Key('composer'),
+            radius: 28,
+            gradientBorder: _hasText,
             padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
-            decoration: BoxDecoration(
-              color: RafiqTheme.surface,
-              border: Border.all(color: RafiqTheme.line),
-              borderRadius: BorderRadius.circular(24),
-            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -531,9 +678,13 @@ class _ChatScreenState extends State<ChatScreen> {
                     maxLines: 5,
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _send(),
+                    style: const TextStyle(fontSize: 16, height: 1.45),
                     decoration: const InputDecoration(
                       hintText: 'كيف يمكنني مساعدتك؟',
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
                     ),
                   ),
                 ),
@@ -544,23 +695,52 @@ class _ChatScreenState extends State<ChatScreen> {
                     height: PixelBudget.touchTarget,
                   ),
                   tooltip: 'إدخال صوتي يملأ الخانة ولا يرسل',
-                  icon: Icon(_listening ? Icons.mic : Icons.mic_none),
+                  icon: Icon(
+                    _listening ? Icons.mic : Icons.mic_none,
+                    color: _listening ? RafiqTheme.accent : null,
+                  ),
                   onPressed: _busy || _listening ? null : _listen,
                 ),
-                IconButton.filled(
-                  constraints: const BoxConstraints.tightFor(
+                AnimatedScale(
+                  scale: _hasText || _busy ? 1 : 0.92,
+                  duration: RafiqMotion.of(context, RafiqMotion.fast),
+                  curve: RafiqMotion.curve,
+                  child: Container(
                     width: PixelBudget.touchTarget,
                     height: PixelBudget.touchTarget,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: _hasText || _busy
+                          ? RafiqTheme.brandGradient
+                          : null,
+                      color: _hasText || _busy
+                          ? null
+                          : RafiqTheme.surface2,
+                    ),
+                    child: IconButton(
+                      constraints: const BoxConstraints.tightFor(
+                        width: PixelBudget.touchTarget,
+                        height: PixelBudget.touchTarget,
+                      ),
+                      tooltip: 'إرسال',
+                      icon: _busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(
+                              Icons.arrow_upward,
+                              color: _hasText
+                                  ? Colors.white
+                                  : RafiqTheme.muted,
+                            ),
+                      onPressed: _busy ? null : _send,
+                    ),
                   ),
-                  tooltip: 'إرسال',
-                  icon: _busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.arrow_upward),
-                  onPressed: _busy ? null : _send,
                 ),
               ],
             ),
@@ -600,14 +780,24 @@ class _ChatScreenState extends State<ChatScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const ListTile(
-              leading: CircleAvatar(
-                backgroundColor: RafiqTheme.bg,
-                child: Icon(Icons.pets, color: RafiqTheme.accent),
+            GlassCard(
+              radius: 20,
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              child: ListTile(
+                leading: RafiqAvatar(size: 44, choice: _avatar),
+                title: const Text(
+                  'رفيق',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                subtitle: const Text('من CTO.DRS'),
               ),
-              title: Text('رفيق'),
-              subtitle: Text('من CTO.DRS'),
             ),
+            const SectionLabel('الأفاتار'),
+            AvatarPicker(selected: _avatar, onChanged: _saveAvatar),
+            const SectionLabel('المحادثة'),
             ListTile(
               leading: const Icon(Icons.add_comment_outlined),
               title: const Text('محادثة جديدة'),
@@ -616,13 +806,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 Navigator.pop(context);
               },
             ),
-            const Divider(),
+            const SectionLabel('النموذج والخصوصية'),
             ModelSettingsTile(
               settings: _settings,
               apiKeyInput: _apiKeyInput,
               onChanged: _saveSettings,
             ),
-            const Divider(),
+            const SectionLabel('التذكيرات والصوت'),
             RemindersTile(
               reminders: _reminders,
               dailySummaryOn: _dailySummaryOn,
@@ -663,7 +853,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 _reply('ألغيت التذكير: ${reminder.text}');
               },
             ),
-            const Divider(),
+            const SectionLabel('الذاكرة'),
             const ListTile(
               leading: Icon(Icons.lock_outline),
               title: Text('الذاكرة المشفرة'),
@@ -703,36 +893,4 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
   }
-}
-
-/// كرة طاقة رفيق: حلقات ضوئية مرسومة، بلا صورة ضخمة.
-class _OrbPainter extends CustomPainter {
-  const _OrbPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    for (var i = 0; i < 5; i++) {
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..color = (i.isEven ? RafiqTheme.accent : RafiqTheme.accent2)
-            .withValues(alpha: 0.55);
-      canvas.save();
-      canvas.translate(center.dx, center.dy);
-      canvas.rotate(i * math.pi / 5);
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset.zero,
-          width: size.width * 0.92,
-          height: size.height * (0.62 + i * 0.07),
-        ),
-        paint,
-      );
-      canvas.restore();
-    }
-  }
-
-  @override
-  bool shouldRepaint(_OrbPainter oldDelegate) => false;
 }
