@@ -36,11 +36,20 @@
 مهام وتقويم وملفات دائمة. الوضع المجاني محادثة بلا أدوات،
 كما في الويب الحالي.
 
+## معاينة وAPK
+
+- معاينة الويب التجريبية: https://cto-drs.github.io/rafiq/app-preview/
+  بلا مساس بالموقع الحالي في الجذر. CanvasKit يأتي من CDN
+  Google، فالمعاينة تحتاج اتصالاً أول مرة.
+- APK: workflow ‏`flutter` في GitHub Actions يبنيه عند كل دفع
+  يمس `app/` ويرفعه artifact باسم `rafiq-apk`. التوقيع debug
+  حتى يوجد keystore إصدار، فلا يصلح للنشر في متجر.
+
 ## تشغيل
 
 ```
 flutter pub get
 flutter test
 flutter run -d chrome
-flutter build web --release
+flutter build web --release --base-href /rafiq/app-preview/
 ```
