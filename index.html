@@ -44,26 +44,48 @@
 
   <main id="main">
     <header class="top">
-      <button class="ib" id="openSide" data-i="menu" title="القائمة"></button>
-      <button class="who" id="modelPill">
-        <span class="who-av"><video id="hdrAv" src="av/idle.mp4" poster="av/idle.jpg" autoplay loop muted playsinline></video><i class="live"></i></span>
-        <span class="who-t"><b>رفيق</b><small><span id="statusText">جاهز</span> · <span id="modelLabel">Gemini 2.5 Flash</span><span data-i="chev"></span></small></span>
-      </button>
-      <div class="grow"></div>
-      <button class="ib" id="newChatTop" data-i="edit" title="محادثة جديدة"></button>
-      <button class="ib" id="moreBtn" data-i="more" title="المزيد"></button>
+      <div class="island">
+        <div class="isl-side">
+          <button class="gbtn" id="openSide" data-i="menu" title="القائمة"></button>
+        </div>
+        <button class="who" id="modelPill">
+          <span class="who-av"><span class="ring"></span><video id="hdrAv" src="av/idle.mp4" poster="av/idle.jpg" autoplay loop muted playsinline></video><i class="live"></i></span>
+          <span class="who-t">
+            <b>رفيق <span class="verified" data-i="verified"></span></b>
+            <small><span class="state"><i></i><span id="statusText">جاهز</span></span><span class="sep"></span><span id="modelLabel">Gemini 2.5 Flash</span><span data-i="chev"></span></small>
+          </span>
+        </button>
+        <div class="isl-side end">
+          <div class="gpill">
+            <button id="newChatTop" data-i="edit" title="محادثة جديدة"></button>
+            <span class="gdiv"></span>
+            <button id="moreBtn" data-i="more" title="المزيد"></button>
+          </div>
+        </div>
+        <div class="progress"><i></i></div>
+      </div>
     </header>
 
     <section id="scroll">
       <div id="welcome" class="welcome">
-        <div class="hero-av"><video src="av/play.mp4" poster="av/play.jpg" autoplay loop muted playsinline></video></div>
-        <h1 id="greet">مساء الخير</h1>
-        <p>كيف أقدر أساعدك اليوم؟</p>
+        <div class="hello">
+          <div class="hero-av"><span class="halo"></span><video src="av/play.mp4" poster="av/play.jpg" autoplay loop muted playsinline></video></div>
+          <div class="bubble"><b id="greet">أهلاً</b><span id="greetSub">أنا رفيق، جاهز أساعدك في أي شيء.</span></div>
+        </div>
+        <div class="today" id="today">
+          <div class="wd wd-date"><small id="wdDay">اليوم</small><b id="wdGreg">—</b><span id="wdHijri">—</span></div>
+          <button class="wd wd-weather" id="wdWeather"><small>الطقس</small><b id="wdTemp">—</b><span id="wdSky">اضغط لعرض طقس موقعك</span></button>
+          <button class="wd wd-tasks" data-go="tasks"><small>المهام</small><b id="wdTasks">0</b><span id="wdTasksSub">لا مهام مفتوحة</span></button>
+          <button class="wd wd-rem" data-go="tasks"><small>التذكير القادم</small><b id="wdRem">—</b><span id="wdRemSub">لا تذكيرات</span></button>
+        </div>
+        <div class="tiles-h">ماذا تريد أن نفعل؟</div>
         <div class="cards">
-          <button data-q="أعطني ملخصي اليومي: الطقس في موقعي، مهامي المفتوحة، تذكيراتي، وأهم 3 أخبار اليوم باختصار"><span data-i="sun2"></span><b>ملخصي اليومي</b><small>طقس، مهام، أخبار</small></button>
-          <button data-q="ابحث عن آخر أخبار الذكاء الاصطناعي هذا الأسبوع ولخّصها"><span data-i="globe"></span><b>ابحث في الإنترنت</b><small>آخر أخبار الذكاء الاصطناعي</small></button>
-          <button data-q="ذكّرني بعد 30 دقيقة أن أراجع بريدي"><span data-i="bell"></span><b>اضبط تذكيراً</b><small>بعد 30 دقيقة</small></button>
-                    <button data-q="اكتب لي بريداً احترافياً أطلب فيه اجتماعاً مع عميل"><span data-i="pen"></span><b>اكتب لي</b><small>بريد، منشور، رسالة</small></button>
+          <button data-q="أعطني ملخصي اليومي: الطقس في موقعي، مهامي المفتوحة، تذكيراتي، وأهم 3 أخبار اليوم باختصار" style="--g1:#f59e0b;--g2:#f97316"><span data-i="sun2"></span><b>ملخصي اليومي</b><small>طقس، مهام، أخبار</small></button>
+          <button data-q="ابحث عن آخر أخبار الذكاء الاصطناعي هذا الأسبوع ولخّصها" style="--g1:#3b82f6;--g2:#06b6d4"><span data-i="globe"></span><b>ابحث في الإنترنت</b><small>معلومات حديثة بمصادر</small></button>
+          <button data-q="ذكّرني بعد 30 دقيقة أن أراجع بريدي" style="--g1:#ec4899;--g2:#8b5cf6"><span data-i="bell"></span><b>اضبط تذكيراً</b><small>إشعار في وقته</small></button>
+          <button data-q="اكتب لي بريداً احترافياً أطلب فيه اجتماعاً مع عميل" style="--g1:#10b981;--g2:#22d3ee"><span data-i="pen"></span><b>اكتب لي</b><small>بريد، منشور، رسالة</small></button>
+          <button data-q="/ترجم " data-slash="1" style="--g1:#6366f1;--g2:#a855f7"><span data-i="lang"></span><b>ترجم</b><small>عربي ⇄ إنجليزي</small></button>
+          <button data-voice="1" style="--g1:#0ea5e9;--g2:#3b82f6"><span data-i="wave"></span><b>كلّمني</b><small>محادثة صوتية</small></button>
         </div>
       </div>
       <div id="messages"></div>
@@ -71,7 +93,7 @@
     </section>
 
     <div class="dock">
-      <form id="composer">
+      <form id="composer"><span class="glow"></span>
         <div id="attachPreview"></div>
         <div id="slash" class="slash" hidden></div>
         <textarea id="input" rows="1" placeholder="اسأل رفيق أي شيء…"></textarea>

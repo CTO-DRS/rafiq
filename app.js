@@ -238,6 +238,8 @@ const I = {
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></svg>',
   reply: '<svg viewBox="0 0 24 24"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>',
+  verified: '<svg viewBox="0 0 24 24"><path d="M12 2l2.4 1.8 3-.2 1 2.8 2.6 1.6-.8 2.9.8 2.9-2.6 1.6-1 2.8-3-.2L12 22l-2.4-1.8-3 .2-1-2.8-2.6-1.6.8-2.9-.8-2.9 2.6-1.6 1-2.8 3 .2z"/><path d="m8.5 12 2.5 2.5 4.5-5" stroke="#fff" stroke-width="2" fill="none"/></svg>',
+  lang: '<svg viewBox="0 0 24 24"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg>',
   alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>'
 };
 const icon = n => I[n] || '';
@@ -273,7 +275,7 @@ async function send(text, opts = {}) {
   renderMessages(); persistChat();
 
   S.busy = true; S.abort = new AbortController(); setSendState(); navigator.vibrate?.(12);
-  const view = { role: 'bot', text: '', steps: [], sources: [] };
+  const view = { role: 'bot', text: '', steps: [], sources: [], persona: S.settings.persona };
   chat.view.push(view);
   const el = addBot(view, true);
   const ctx = { sources: view.sources };
@@ -370,6 +372,7 @@ function md(src) {
 }
 
 /* ---------- العرض ---------- */
+function greetSub() { const h = new Date().getHours(); return h < 5 ? 'سهران؟ أنا هنا لو احتجت شيء.' : h < 12 ? 'يومك جديد، خلّنا نبدأه صح.' : h < 17 ? 'وش نخلّص اليوم؟' : 'كيف كان يومك؟ وش أقدر أسوي لك؟'; }
 function greet() {
   const h = new Date().getHours(), n = S.settings.userName ? '، ' + S.settings.userName : '';
   return (h < 5 ? 'سهرة سعيدة' : h < 12 ? 'صباح الخير' : h < 17 ? 'مساء النور' : 'مساء الخير') + n;
@@ -378,7 +381,7 @@ function renderMessages() {
   const box = $('#messages'); box.innerHTML = '';
   const v = S.current?.view || [];
   $('#welcome').hidden = v.length > 0;
-  $('#greet').textContent = greet();
+  $('#greet').textContent = greet(); $('#greetSub').textContent = greetSub(); if (!v.length) renderToday();
   let ui = -1;
   for (const m of v) {
     if (m.role === 'user') {
@@ -391,7 +394,7 @@ function renderMessages() {
       box.appendChild(d);
     } else addBot(m, false);
   }
-  const sc = $('#scroll'); sc.scrollTop = sc.scrollHeight;
+  const sc = $('#scroll'); sc.scrollTop = v.length ? sc.scrollHeight : 0;
 }
 function addBot(view, live) {
   const d = document.createElement('div'); d.className = 'm b';
@@ -404,13 +407,15 @@ function paintBot(d, v, live) {
   const steps = v.steps?.length ? `<div class="steps">${v.steps.map(s => `<div class="step ${s.run ? 'run' : ''}">${icon(s.run ? 'loader' : s.icon)}<span>${esc(s.label)}</span>${s.detail ? `<span class="q">· ${esc(s.detail)}</span>` : ''}</div>`).join('')}</div>` : '';
   const uniq = [...new Map((v.sources || []).map(s => [s.url, s])).values()].slice(0, 8);
   const src = uniq.length && !live ? `<div class="srcs">${uniq.map(s => { const h = s.title && s.title.includes('.') ? s.title : host(s.url); return `<a href="${esc(s.url)}" target="_blank" rel="noopener"><img src="https://www.google.com/s2/favicons?domain=${esc(h)}&sz=32" alt=""><span>${esc(h || 'مصدر')}</span></a>`; }).join('')}</div>` : '';
+  const pp = PERSONAS.find(p => p[0] === (v.persona || S.settings.persona)) || PERSONAS[0];
+  const head = `<div class="bhead">${live ? '<video src="av/work.mp4" autoplay loop muted playsinline></video>' : '<img src="av/avatar.png" alt="">'}<b>رفيق</b>${pp[0] !== 'general' ? `<span class="pname">${pp[1]}</span>` : ''}${v.at ? `<span>· ${new Date(v.at).toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}</span>` : (live ? '<span>· يكتب الآن</span>' : '')}</div>`;
   let body = '';
   if (v.text) body = `<div class="md">${md(v.text)}${live ? '<span class="cursor"></span>' : ''}</div>`;
   else if (live && !v.steps?.length) body = `<div class="thinking"><span><i></i><i></i><i></i></span>يفكّر…</div>`;
   else if (live) body = `<div class="thinking"><span><i></i><i></i><i></i></span>يعمل…</div>`;
   const err = v.error ? `<div class="err">${icon('alert')}<span>${esc(v.error)}</span><button data-retry>إعادة المحاولة</button></div>` : '';
-  const act = !live && v.text ? `<div class="acts"><button data-a="copy" title="نسخ">${icon('copy')}</button><button data-a="speak" title="استمع">${icon('volume')}</button><button data-a="redo" title="إعادة التوليد">${icon('redo')}</button>${v.at ? `<span class="time">${new Date(v.at).toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}</span>` : ''}</div>` : '';
-  c.innerHTML = steps + body + src + err + act;
+  const act = !live && v.text ? `<div class="acts"><button data-a="copy" title="نسخ">${icon('copy')}</button><button data-a="speak" title="استمع">${icon('volume')}</button><button data-a="redo" title="إعادة التوليد">${icon('redo')}</button></div>` : '';
+  c.innerHTML = head + steps + body + src + err + act;
   c.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
     if (b.dataset.a === 'copy') { navigator.clipboard.writeText(v.text); toast('تم النسخ'); }
     else if (b.dataset.a === 'speak') speak(v.text);
@@ -422,10 +427,12 @@ function paintBot(d, v, live) {
 }
 function setStatus(t) { $('#statusText').textContent = t; }
 function setSendState() {
-  $('#modelPill').classList.toggle('busy', S.busy); setStatus(S.busy ? 'يفكّر…' : 'جاهز');
+  $('#modelPill').classList.toggle('busy', S.busy); document.querySelector('.island').classList.toggle('busy', S.busy); setStatus(S.busy ? 'يفكّر…' : 'جاهز');
   const hv = $('#hdrAv'), want = S.busy ? 'work' : 'idle'; if (!hv.src.endsWith(want + '.mp4')) { hv.src = `av/${want}.mp4`; hv.poster = `av/${want}.jpg`; hv.play().catch(() => {}); }
   const b = $('#sendBtn'); b.innerHTML = icon(S.busy ? 'stop' : 'up'); b.classList.toggle('stop', S.busy);
-  b.disabled = !S.busy && !$('#input').value.trim() && !S.attachments.length;
+  const empty = !S.busy && !$('#input').value.trim() && !S.attachments.length;
+  b.disabled = false; b.classList.toggle('voice', empty); if (empty) b.innerHTML = icon('wave'); b.title = empty ? 'محادثة صوتية' : 'إرسال';
+  $('#composer').classList.toggle('busy', S.busy);
 }
 
 function dayGroup(t) {
@@ -554,9 +561,14 @@ const input = $('#input');
 function autoGrow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; setSendState(); }
 input.addEventListener('input', autoGrow);
 input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover) and (pointer:fine)').matches) { e.preventDefault(); submit(); } });
-function submit() { if (S.busy) { S.abort?.abort(); return; } const t = input.value; if (!t.trim() && !S.attachments.length) return; input.value = ''; autoGrow(); send(t); }
+function submit() { if (S.busy) { S.abort?.abort(); return; } const t = input.value; if (!t.trim() && !S.attachments.length) { $('#voiceMode').click(); return; } input.value = ''; autoGrow(); send(t); }
 $('#composer').onsubmit = e => { e.preventDefault(); submit(); };
-document.querySelectorAll('.cards button').forEach(b => b.onclick = () => send(b.dataset.q));
+document.querySelectorAll('.cards button').forEach(b => b.onclick = () => {
+  if (b.dataset.voice) return $('#voiceMode').click();
+  if (b.dataset.slash) { input.value = ''; input.focus(); return pickSlash(b.dataset.q.trim()); }
+  send(b.dataset.q);
+});
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.panel = b.dataset.go; renderPanel(); innerWidth > 860 ? $('#app').classList.remove('collapsed') : $('#app').classList.add('side-open'); });
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); newChat(); } });
 document.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { const dt = new DataTransfer(); fs.forEach(f => dt.items.add(f)); $('#fileInput').files = dt.files; $('#fileInput').dispatchEvent(new Event('change')); } });
 
@@ -733,7 +745,7 @@ input.addEventListener('keydown', e => {
 }, true);
 
 /* ---------- زر النزول ---------- */
-$('#scroll').addEventListener('scroll', () => { const sc = $('#scroll'); $('#toBottom').hidden = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 400; });
+$('#scroll').addEventListener('scroll', () => { const sc = $('#scroll'); $('.top').classList.toggle('compact', sc.scrollTop > 120); $('#toBottom').hidden = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 400; });
 $('#toBottom').onclick = () => { const sc = $('#scroll'); sc.scrollTop = sc.scrollHeight; };
 
 /* ---------- اختبار المفتاح ---------- */
@@ -742,6 +754,29 @@ $('#testKey').onclick = async () => {
   toast('جارٍ الاختبار…');
   try { const r = await fetch(`${API.replace('models/', '')}models?pageSize=1`, { headers: { 'x-goog-api-key': k } }); toast(r.ok ? 'المفتاح يعمل ✓' : 'المفتاح غير صالح', 3000); } catch { toast('تعذّر الاتصال'); }
 };
+
+/* ---------- لوحة اليوم ---------- */
+function renderToday() {
+  const d = new Date();
+  $('#wdDay').textContent = d.toLocaleDateString('ar-SA-u-nu-latn', { weekday: 'long' });
+  $('#wdGreg').textContent = d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' });
+  try { $('#wdHijri').textContent = d.toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }); } catch { $('#wdHijri').textContent = ''; }
+  const open = S.tasks.filter(t => !t.done);
+  $('#wdTasks').textContent = open.length; $('#wdTasksSub').textContent = open[0]?.title || 'لا مهام مفتوحة';
+  const next = [...S.reminders].sort((a, b) => a.when - b.when)[0];
+  $('#wdRem').textContent = next ? new Date(next.when).toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' }) : '—';
+  $('#wdRemSub').textContent = next?.text || 'لا تذكيرات';
+  const w = store.get('wx', null);
+  if (w && Date.now() - w.at < 30 * 60e3) paintWx(w); else if (w || S.settings.wxOk) loadWx();
+}
+function paintWx(w) { $('#wdTemp').textContent = Math.round(w.temp) + '°'; $('#wdSky').textContent = w.sky + (w.place ? ' · ' + w.place : ''); }
+async function loadWx() {
+  $('#wdSky').textContent = 'جارٍ التحميل…';
+  const r = await weather().catch(() => ({ error: 1 }));
+  if (r.error) { $('#wdSky').textContent = 'اسمح بالموقع لعرض الطقس'; return; }
+  const w = { temp: r.now.temp, sky: r.now.sky, place: '', at: Date.now() }; store.set('wx', w); S.settings.wxOk = true; store.set('settings', S.settings); paintWx(w);
+}
+$('#wdWeather').onclick = () => { const w = store.get('wx', null); if (w && Date.now() - w.at < 30 * 60e3) send('كيف الطقس اليوم وبكرة في موقعي؟'); else loadWx(); };
 
 /* ---------- التشغيل ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
