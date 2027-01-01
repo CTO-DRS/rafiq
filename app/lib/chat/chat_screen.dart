@@ -2,9 +2,15 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../agent/agent_service.dart';
 import '../memory/memory_store.dart';
+import '../model/free_client.dart';
+import '../model/gemini_client.dart';
+import '../model/model_types.dart';
+import '../model/settings.dart';
 import '../theme.dart';
 import 'approval.dart';
+import 'model_settings_tile.dart';
 
 class ChatMessage {
   const ChatMessage(this.text, {required this.fromUser});
@@ -14,10 +20,20 @@ class ChatMessage {
 
 /// محادثة كاملة وبطاقة كتابة فقط. لا شريط سفلي.
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, this.memory, this.initialMessages});
+  const ChatScreen({
+    super.key,
+    this.memory,
+    this.initialMessages,
+    this.settingsStore,
+    this.clientFor,
+  });
 
   final MemoryStore? memory;
   final List<ChatMessage>? initialMessages;
+  final SettingsStore? settingsStore;
+
+  /// حقن عميل النموذج في الاختبارات والمعاينات بلا شبكة.
+  final ModelClient Function(ModelSettings settings)? clientFor;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -31,11 +47,15 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
   List<String> _facts = const [];
   String? _memoryError;
+  ModelSettings _settings = const ModelSettings();
+  bool _busy = false;
+  final _apiKeyInput = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _loadMemory();
+    _loadSettings();
   }
 
   Future<void> _loadMemory() async {
@@ -52,6 +72,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _input.dispose();
+    _apiKeyInput.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -88,9 +109,109 @@ class _ChatScreenState extends State<ChatScreen> {
     return result ?? false;
   }
 
+  SettingsStore get _settingsStore =>
+      widget.settingsStore ?? SecureSettingsStore();
+
+  Future<void> _loadSettings() async {
+    try {
+      final settings = await _settingsStore.load();
+      if (!mounted) return;
+      setState(() {
+        _settings = settings;
+        _apiKeyInput.text = settings.apiKey;
+      });
+    } on Object {
+      // إعدادات لا تُقرأ: الوضع المجاني المصرح به يبقى، لا ادعاء آخر.
+    }
+  }
+
+  Future<void> _saveSettings(ModelSettings settings) async {
+    setState(() => _settings = settings);
+    await _settingsStore.save(settings);
+  }
+
+  ModelClient _client() {
+    final injected = widget.clientFor;
+    if (injected != null) return injected(_settings);
+    return _settings.isFree
+        ? FreeClient()
+        : GeminiClient(apiKey: _settings.apiKey, model: _settings.model);
+  }
+
+  Future<void> _modelReply() async {
+    final history = [
+      for (final message in _messages.skip(
+        _messages.length > 24 ? _messages.length - 24 : 0,
+      ))
+        Turn(message.fromUser ? 'user' : 'model', message.text),
+    ];
+    setState(() {
+      _busy = true;
+      _messages.add(const ChatMessage('', fromUser: false));
+    });
+    final index = _messages.length - 1;
+    final agent = AgentService(
+      client: _client(),
+      memory: _memory,
+      useTools: !_settings.isFree,
+      approve: (name, args) async {
+        final (title, detail) = _approvalText(name, args);
+        return _approve(title, detail);
+      },
+    );
+    try {
+      await for (final chunk in agent.reply(history)) {
+        if (!mounted) return;
+        setState(() {
+          _messages[index] = ChatMessage(
+            _messages[index].text + chunk,
+            fromUser: false,
+          );
+        });
+        _scrollToEnd();
+      }
+      if (_messages[index].text.trim().isEmpty) {
+        setState(() {
+          _messages[index] = const ChatMessage(
+            'وصل رد فارغ من النموذج. جرّب مرة أخرى.',
+            fromUser: false,
+          );
+        });
+      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _messages[index] = ChatMessage(
+          friendlyModelError(error),
+          fromUser: false,
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      await _loadMemory();
+    }
+  }
+
+  (String, String) _approvalText(String name, Map<String, Object?> args) {
+    final fact = '${args['fact'] ?? ''}';
+    return switch (name) {
+      'remember' => ('حفظ في الذاكرة؟', 'سيُحفظ مشفراً على جهازك:\n$fact'),
+      'forget' => ('حذف من الذاكرة؟', 'سيُحذف نهائياً:\n$fact'),
+      _ => ('تنفيذ أداة؟', '$name: $args'),
+    };
+  }
+
+  void _scrollToEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      }
+    });
+  }
+
   Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _busy) return;
     _input.clear();
     setState(() => _messages.add(ChatMessage(text, fromUser: true)));
     switch (parseCommand(text)) {
@@ -111,10 +232,7 @@ class _ChatScreenState extends State<ChatScreen> {
         await _loadMemory();
         _reply(removed ? 'حذفته من الذاكرة.' : 'لم أجده في الذاكرة أصلاً.');
       case null:
-        _reply(
-          'هذا هيكل رفيق الأول على Flutter. '
-          'جرّب «احفظ: ...» و«انسَ: ...» — النموذج يصل في الشريحة التالية.',
-        );
+        await _modelReply();
     }
   }
 
@@ -137,6 +255,14 @@ class _ChatScreenState extends State<ChatScreen> {
                   style: const TextStyle(color: Colors.redAccent),
                 ),
               ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+              child: Text(
+                _settings.privacyNote,
+                key: const Key('privacy-note'),
+                style: const TextStyle(color: RafiqTheme.muted, fontSize: 11),
+              ),
+            ),
             _composer(),
           ],
         ),
@@ -167,15 +293,17 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Icon(Icons.pets, size: 20, color: RafiqTheme.accent),
           ),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('رفيق', style: TextStyle(fontWeight: FontWeight.w700)),
+                const Text('رفيق', style: TextStyle(fontWeight: FontWeight.w700)),
                 Text(
-                  'ذاكرة مشفرة على جهازك',
-                  style: TextStyle(color: RafiqTheme.muted, fontSize: 12),
+                  _settings.isFree
+                      ? 'مجاني · عبر Pollinations'
+                      : 'Gemini · بمفتاحك',
+                  style: const TextStyle(color: RafiqTheme.muted, fontSize: 12),
                 ),
               ],
             ),
@@ -296,8 +424,14 @@ class _ChatScreenState extends State<ChatScreen> {
                     height: PixelBudget.touchTarget,
                   ),
                   tooltip: 'إرسال',
-                  icon: const Icon(Icons.arrow_upward),
-                  onPressed: _send,
+                  icon: _busy
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.arrow_upward),
+                  onPressed: _busy ? null : _send,
                 ),
               ],
             ),
@@ -328,6 +462,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 setState(_messages.clear);
                 Navigator.pop(context);
               },
+            ),
+            const Divider(),
+            ModelSettingsTile(
+              settings: _settings,
+              apiKeyInput: _apiKeyInput,
+              onChanged: _saveSettings,
             ),
             const Divider(),
             const ListTile(
