@@ -20,7 +20,14 @@ class ForgetCommand extends UserCommand {
 
 UserCommand? parseCommand(String text) {
   final trimmed = text.trim();
-  for (final prefix in ['احفظ:', 'احفظ ', 'تذكّر:', 'تذكر:', 'تذكّر ', 'تذكر ']) {
+  for (final prefix in [
+    'احفظ:',
+    'احفظ ',
+    'تذكّر:',
+    'تذكر:',
+    'تذكّر ',
+    'تذكر ',
+  ]) {
     if (trimmed.startsWith(prefix)) {
       final fact = trimmed.substring(prefix.length).trim();
       if (fact.isNotEmpty) return SaveCommand(fact);
@@ -30,6 +37,31 @@ UserCommand? parseCommand(String text) {
     if (trimmed.startsWith(prefix)) {
       final fact = trimmed.substring(prefix.length).trim();
       if (fact.isNotEmpty) return ForgetCommand(fact);
+    }
+  }
+  return null;
+}
+
+/// أمر بحث صريح: «ابحث عن ...» موافقة المستخدم نفسه على
+/// مغادرة الاستعلام إلى DuckDuckGo.
+class SearchCommand extends UserCommand {
+  const SearchCommand(this.query);
+  final String query;
+}
+
+class SummaryCommand extends UserCommand {
+  const SummaryCommand();
+}
+
+UserCommand? parseSearchOrSummary(String text) {
+  final trimmed = text.trim();
+  if (trimmed == 'ملخص اليوم' || trimmed == 'ملخصي اليوم') {
+    return const SummaryCommand();
+  }
+  for (final prefix in ['ابحث عن ', 'ابحث: ', 'ابحث ']) {
+    if (trimmed.startsWith(prefix)) {
+      final query = trimmed.substring(prefix.length).trim();
+      if (query.isNotEmpty) return SearchCommand(query);
     }
   }
   return null;

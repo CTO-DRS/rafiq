@@ -3,14 +3,23 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../agent/agent_service.dart';
+import '../agent/tools.dart' show approvalText;
 import '../memory/memory_store.dart';
 import '../model/free_client.dart';
 import '../model/gemini_client.dart';
 import '../model/model_types.dart';
 import '../model/settings.dart';
+import '../reminders/notifications.dart';
+import '../reminders/reminder.dart';
+import '../reminders/reminder_store.dart';
+import '../search/web_search.dart';
 import '../theme.dart';
+import '../voice/voice_service.dart';
 import 'approval.dart';
 import 'model_settings_tile.dart';
+import 'reminders_tile.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ChatMessage {
   const ChatMessage(this.text, {required this.fromUser});
@@ -26,6 +35,10 @@ class ChatScreen extends StatefulWidget {
     this.initialMessages,
     this.settingsStore,
     this.clientFor,
+    this.reminderStore,
+    this.scheduler,
+    this.webSearch,
+    this.voice,
   });
 
   final MemoryStore? memory;
@@ -34,6 +47,10 @@ class ChatScreen extends StatefulWidget {
 
   /// حقن عميل النموذج في الاختبارات والمعاينات بلا شبكة.
   final ModelClient Function(ModelSettings settings)? clientFor;
+  final ReminderStore? reminderStore;
+  final NotificationScheduler? scheduler;
+  final WebSearch? webSearch;
+  final VoiceService? voice;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -41,14 +58,24 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   late final MemoryStore _memory = widget.memory ?? MemoryStore();
-  late final List<ChatMessage> _messages =
-      List.of(widget.initialMessages ?? const []);
+  late final List<ChatMessage> _messages = List.of(
+    widget.initialMessages ?? const [],
+  );
   final _input = TextEditingController();
   final _scroll = ScrollController();
   List<String> _facts = const [];
   String? _memoryError;
   ModelSettings _settings = const ModelSettings();
   bool _busy = false;
+  bool _listening = false;
+  bool _dailySummaryOn = false;
+  List<Reminder> _reminders = const [];
+  late final ReminderStore _reminderStore =
+      widget.reminderStore ?? ReminderStore();
+  late final NotificationScheduler _scheduler =
+      widget.scheduler ?? ChannelNotificationScheduler();
+  late final WebSearch _webSearch = widget.webSearch ?? WebSearch();
+  late final VoiceService _voice = widget.voice ?? ChannelVoiceService();
   final _apiKeyInput = TextEditingController();
 
   @override
@@ -56,6 +83,7 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     _loadMemory();
     _loadSettings();
+    _loadReminders(reschedule: true);
   }
 
   Future<void> _loadMemory() async {
@@ -64,7 +92,34 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) setState(() => _facts = facts);
     } on Object {
       if (mounted) {
-        setState(() => _memoryError = 'تعذّر فتح الذاكرة المشفرة على هذا الجهاز.');
+        setState(
+          () => _memoryError = 'تعذّر فتح الذاكرة المشفرة على هذا الجهاز.',
+        );
+      }
+    }
+  }
+
+  Future<void> _loadReminders({bool reschedule = false}) async {
+    try {
+      final reminders = await _reminderStore.load();
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _reminders = reminders;
+        _dailySummaryOn = prefs.getBool('rafiq.daily.summary.v1') ?? false;
+      });
+      // المنبهات لا تنجو من إعادة تشغيل الهاتف؛ فتح التطبيق
+      // يعيد جدولة القادم. الماضي يبقى ظاهراً متأخراً لا يُحذف.
+      for (final reminder in reminders) {
+        if (reschedule && reminder.due.isAfter(DateTime.now())) {
+          await _scheduler.schedule(reminder);
+        }
+      }
+    } on Object {
+      if (mounted) {
+        setState(
+          () => _memoryError = 'تعذّر فتح التذكيرات المشفرة على هذا الجهاز.',
+        );
       }
     }
   }
@@ -153,9 +208,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final agent = AgentService(
       client: _client(),
       memory: _memory,
+      reminders: _reminderStore,
+      scheduler: _scheduler,
+      search: _webSearch,
       useTools: !_settings.isFree,
       approve: (name, args) async {
-        final (title, detail) = _approvalText(name, args);
+        final (title, detail) = approvalText(name, args);
         return _approve(title, detail);
       },
     );
@@ -192,15 +250,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  (String, String) _approvalText(String name, Map<String, Object?> args) {
-    final fact = '${args['fact'] ?? ''}';
-    return switch (name) {
-      'remember' => ('حفظ في الذاكرة؟', 'سيُحفظ مشفراً على جهازك:\n$fact'),
-      'forget' => ('حذف من الذاكرة؟', 'سيُحذف نهائياً:\n$fact'),
-      _ => ('تنفيذ أداة؟', '$name: $args'),
-    };
-  }
-
   void _scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) {
@@ -214,9 +263,59 @@ class _ChatScreenState extends State<ChatScreen> {
     if (text.isEmpty || _busy) return;
     _input.clear();
     setState(() => _messages.add(ChatMessage(text, fromUser: true)));
+    try {
+      final reminder = parseReminderCommand(text);
+      if (reminder != null) {
+        final saved = await _reminderStore.add(reminder.text, reminder.due);
+        final scheduled = await _scheduler.schedule(saved);
+        await _loadReminders();
+        _reply(
+          scheduled.ok
+              ? 'ذكّرتك: ${saved.text} في '
+                    '${saved.due.year}/${saved.due.month}/${saved.due.day} '
+                    '${saved.due.hour.toString().padLeft(2, '0')}:'
+                    '${saved.due.minute.toString().padLeft(2, '0')} '
+                    'بإشعار نظام.'
+              : 'حفظت التذكير مشفراً: ${saved.text}. '
+                    'لكن ${scheduled.reason}',
+        );
+        return;
+      }
+    } on FormatException catch (error) {
+      _reply(error.message);
+      return;
+    }
+    switch (parseSearchOrSummary(text)) {
+      case SummaryCommand():
+        _reply(
+          buildDailySummary(
+            reminders: await _reminderStore.load(),
+            memoryCount: (await _memory.load()).length,
+          ),
+        );
+        return;
+      case SearchCommand(:final query):
+        setState(() => _busy = true);
+        try {
+          final result = await _webSearch.search(query);
+          _reply(result.display);
+        } on Object {
+          _reply('تعذّر بحث الويب الآن. تحقق من الاتصال وجرّب أخرى.');
+        } finally {
+          if (mounted) setState(() => _busy = false);
+        }
+        return;
+      case null:
+      case SaveCommand():
+      case ForgetCommand():
+        break;
+    }
     switch (parseCommand(text)) {
       case SaveCommand(:final fact):
-        if (!await _approve('حفظ في الذاكرة؟', 'سيُحفظ مشفراً على جهازك:\n$fact')) {
+        if (!await _approve(
+          'حفظ في الذاكرة؟',
+          'سيُحفظ مشفراً على جهازك:\n$fact',
+        )) {
           _reply('لم أحفظ شيئاً.');
           return;
         }
@@ -232,6 +331,8 @@ class _ChatScreenState extends State<ChatScreen> {
         await _loadMemory();
         _reply(removed ? 'حذفته من الذاكرة.' : 'لم أجده في الذاكرة أصلاً.');
       case null:
+      case SearchCommand():
+      case SummaryCommand():
         await _modelReply();
     }
   }
@@ -244,9 +345,7 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Column(
           children: [
             _header(context),
-            Expanded(
-              child: _messages.isEmpty ? _welcome(context) : _list(),
-            ),
+            Expanded(child: _messages.isEmpty ? _welcome(context) : _list()),
             if (_memoryError != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -298,7 +397,10 @@ class _ChatScreenState extends State<ChatScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('رفيق', style: TextStyle(fontWeight: FontWeight.w700)),
+                const Text(
+                  'رفيق',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
                 Text(
                   _settings.isFree
                       ? 'مجاني · عبر Pollinations'
@@ -362,8 +464,9 @@ class _ChatScreenState extends State<ChatScreen> {
       itemBuilder: (context, index) {
         final message = _messages[index];
         return Align(
-          alignment:
-              message.fromUser ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+          alignment: message.fromUser
+              ? AlignmentDirectional.centerEnd
+              : AlignmentDirectional.centerStart,
           child: Container(
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -375,7 +478,22 @@ class _ChatScreenState extends State<ChatScreen> {
               border: Border.all(color: RafiqTheme.line),
               borderRadius: BorderRadius.circular(18),
             ),
-            child: SelectableText(message.text),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(message.text),
+                if (!message.fromUser && message.text.trim().isNotEmpty)
+                  IconButton(
+                    constraints: const BoxConstraints.tightFor(
+                      width: PixelBudget.touchTarget,
+                      height: PixelBudget.touchTarget,
+                    ),
+                    tooltip: 'استمع للرد',
+                    icon: const Icon(Icons.volume_up_outlined, size: 20),
+                    onPressed: () => _speak(message.text),
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -392,8 +510,9 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       child: Center(
         child: ConstrainedBox(
-          constraints:
-              const BoxConstraints(maxWidth: PixelBudget.composerMaxWidth),
+          constraints: const BoxConstraints(
+            maxWidth: PixelBudget.composerMaxWidth,
+          ),
           child: Container(
             key: const Key('composer'),
             padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
@@ -418,6 +537,16 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ),
                 ),
+                IconButton(
+                  key: const Key('mic-button'),
+                  constraints: const BoxConstraints.tightFor(
+                    width: PixelBudget.touchTarget,
+                    height: PixelBudget.touchTarget,
+                  ),
+                  tooltip: 'إدخال صوتي يملأ الخانة ولا يرسل',
+                  icon: Icon(_listening ? Icons.mic : Icons.mic_none),
+                  onPressed: _busy || _listening ? null : _listen,
+                ),
                 IconButton.filled(
                   constraints: const BoxConstraints.tightFor(
                     width: PixelBudget.touchTarget,
@@ -439,6 +568,30 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _listen() async {
+    if (!await _voice.available()) {
+      _reply('الصوت غير متاح هنا. $voiceLimitsNote');
+      return;
+    }
+    setState(() => _listening = true);
+    final heard = await _voice.listen();
+    if (!mounted) return;
+    setState(() => _listening = false);
+    if (heard == null) {
+      _reply('لم أسمع نصاً واضحاً. جرّب قرب الميكروفون.');
+      return;
+    }
+    // يملأ الخانة فقط؛ الإرسال بزر الإرسال كما كل نص.
+    _input.text = heard;
+    _input.selection = TextSelection.collapsed(offset: heard.length);
+  }
+
+  Future<void> _speak(String text) async {
+    if (!await _voice.speak(text)) {
+      _reply('النطق غير متاح هنا. $voiceLimitsNote');
+    }
   }
 
   Widget _drawer(BuildContext context) {
@@ -468,6 +621,47 @@ class _ChatScreenState extends State<ChatScreen> {
               settings: _settings,
               apiKeyInput: _apiKeyInput,
               onChanged: _saveSettings,
+            ),
+            const Divider(),
+            RemindersTile(
+              reminders: _reminders,
+              dailySummaryOn: _dailySummaryOn,
+              onShowSummary: () async {
+                Navigator.pop(context);
+                _reply(
+                  buildDailySummary(
+                    reminders: await _reminderStore.load(),
+                    memoryCount: (await _memory.load()).length,
+                  ),
+                );
+              },
+              onDailySummary: (on) async {
+                final prefs = await SharedPreferences.getInstance();
+                if (on) {
+                  final result = await _scheduler.scheduleDailySummary();
+                  if (!result.ok) {
+                    _reply('لم يُجدول الملخص اليومي. ${result.reason}');
+                    return;
+                  }
+                } else {
+                  await _scheduler.cancelDailySummary();
+                }
+                await prefs.setBool('rafiq.daily.summary.v1', on);
+                if (mounted) setState(() => _dailySummaryOn = on);
+              },
+              onDelete: (reminder) async {
+                Navigator.pop(context);
+                if (!await _approve(
+                  'إلغاء تذكير؟',
+                  'سيُلغى نهائياً:\n${reminder.text}',
+                )) {
+                  return;
+                }
+                await _reminderStore.remove(reminder.id);
+                await _scheduler.cancel(reminder.id);
+                await _loadReminders();
+                _reply('ألغيت التذكير: ${reminder.text}');
+              },
             ),
             const Divider(),
             const ListTile(

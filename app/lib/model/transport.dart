@@ -11,6 +11,14 @@ abstract interface class HttpTransport {
   });
 }
 
+/// نقل GET لبحث الويب، منفصل حتى لا ينكسر منفذو POST القائمون.
+abstract interface class GetTransport {
+  Future<TransportResponse> get(
+    Uri url, {
+    required Map<String, String> headers,
+  });
+}
+
 class TransportResponse {
   const TransportResponse(this.statusCode, this.stream);
   final int statusCode;
@@ -19,7 +27,7 @@ class TransportResponse {
   Future<String> readAll() => stream.transform(utf8.decoder).join();
 }
 
-class LiveTransport implements HttpTransport {
+class LiveTransport implements HttpTransport, GetTransport {
   LiveTransport([http.Client? client]) : _client = client ?? http.Client();
   final http.Client _client;
 
@@ -32,6 +40,16 @@ class LiveTransport implements HttpTransport {
     final request = http.Request('POST', url)
       ..headers.addAll(headers)
       ..body = body;
+    final response = await _client.send(request);
+    return TransportResponse(response.statusCode, response.stream);
+  }
+
+  @override
+  Future<TransportResponse> get(
+    Uri url, {
+    required Map<String, String> headers,
+  }) async {
+    final request = http.Request('GET', url)..headers.addAll(headers);
     final response = await _client.send(request);
     return TransportResponse(response.statusCode, response.stream);
   }
