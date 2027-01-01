@@ -765,3 +765,8 @@ svg{stroke-width:1.6;shape-rendering:geometricPrecision}
 #toasts{top:auto;bottom:calc(150px + var(--safe-b));flex-direction:column-reverse}
 @keyframes tin{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes tout{to{opacity:0;transform:translateY(10px) scale(.97)}}
+
+/* بطاقة موافقة الوكيل */
+.approval-detail{padding:12px 14px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surface-2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:32dvh;overflow:auto}
+#approval .btn.danger{background:#b91c1c;color:#fff;border-color:transparent}
+#approval .dlg-f .btn{min-height:48px}
