@@ -1,0 +1,42 @@
+/* رفيق — طبقة واجهة مشابهة للمساعد: شريط سفلي وبطاقة كتابة ذكية.
+   ملف مستقل لينتقل كما هو إلى تطبيق هاتفي لاحقاً (Capacitor/Flutter WebView). */
+:root{--nav-h:64px;--dock-r:26px}
+#bottomNav{display:none}
+@media (max-width:860px){
+  #bottomNav{
+    position:fixed;inset-inline:12px;bottom:calc(10px + var(--safe-b));z-index:40;
+    height:var(--nav-h);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;
+    background:var(--glass);backdrop-filter:blur(22px) saturate(1.4);
+    border:1px solid var(--line-2);border-radius:22px;box-shadow:var(--sh);
+    transition:transform .28s var(--ease),opacity .28s var(--ease);
+  }
+  #bottomNav button{
+    min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    color:var(--mut);font-size:11px;font-weight:500;border-radius:16px;position:relative;
+  }
+  #bottomNav button svg{width:21px;height:21px}
+  #bottomNav button.on{color:var(--fg)}
+  #bottomNav button.on::after{
+    content:"";position:absolute;bottom:5px;width:18px;height:3px;border-radius:3px;
+    background:linear-gradient(90deg,var(--acc),var(--acc-2));
+  }
+  #bottomNav .bn-new{
+    width:52px;height:52px;margin-inline:auto;border-radius:50%;color:#fff;
+    background:linear-gradient(135deg,var(--acc),var(--acc-2));
+    box-shadow:0 10px 24px -8px var(--acc-ring);transform:translateY(-10px);
+  }
+  #bottomNav .bn-new svg{width:24px;height:24px}
+  /* البطاقة فوق الشريط، والمحتوى يمر خلف الزجاج */
+  .dock{padding-bottom:calc(var(--nav-h) + 20px + var(--safe-b))}
+  body.nav-hidden #bottomNav{transform:translateY(calc(100% + 20px));opacity:0;pointer-events:none}
+  body.nav-hidden .dock{padding-bottom:calc(10px + var(--safe-b))}
+  /* طي بطاقة الكتابة عند التمرير أو الخمول، لا أثناء الكتابة */
+  body.dock-folded #composer .bar,body.dock-folded #composer #attachPreview{display:none}
+  body.dock-folded #composer{border-radius:999px}
+  body.dock-folded #input{max-height:24px}
+  #composer{transition:border-radius .28s var(--ease)}
+}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:8px}
+@media (prefers-reduced-motion:reduce){
+  #bottomNav,#composer{transition:none!important}
+}
