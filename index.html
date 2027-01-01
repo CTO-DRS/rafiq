@@ -19,23 +19,36 @@
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 <div id="app">
   <aside id="sidebar">
-    <div class="side-head">
-      <div class="brand"><img class="logo-img" src="av/avatar.png" alt=""><b>رفيق</b><span class="badge">AI</span></div>
-      <button class="ib" id="collapseSide" data-i="sidebar" title="إخفاء القائمة"></button>
+    <div class="sb-top">
+      <div class="sb-brand">
+        <span class="sb-logo"><img src="av/avatar.png" alt=""><i></i></span>
+        <span class="sb-name"><b>رفيق</b><small id="sbModel">Gemini 2.5 Flash</small></span>
+      </div>
+      <button class="sb-ic" id="collapseSide" data-i="sidebar" title="تصغير القائمة"></button>
     </div>
-    <button class="new" id="newChat"><span data-i="plus"></span>محادثة جديدة<kbd>Ctrl K</kbd></button>
-    <div class="search"><span data-i="search"></span><input id="searchBox" placeholder="ابحث…"></div>
-    <nav class="seg" role="tablist">
-      <button data-panel="chats" class="on"><span data-i="chat"></span>المحادثات</button>
-      <button data-panel="tasks"><span data-i="check"></span>المهام</button>
-      <button data-panel="notes"><span data-i="note"></span>الملاحظات</button>
-      <button data-panel="memory"><span data-i="brain"></span>الذاكرة</button>
+
+    <div class="sb-actions">
+      <button class="sb-new" id="newChat"><span data-i="plus"></span><em>محادثة جديدة</em><kbd>Ctrl K</kbd></button>
+      <button class="sb-voice" id="sbVoice" data-i="wave" title="محادثة صوتية"></button>
+    </div>
+
+    <label class="sb-search"><span data-i="search"></span><input id="searchBox" placeholder="ابحث في كل شيء…" autocomplete="off"><kbd>/</kbd></label>
+
+    <nav class="sb-nav" id="sbNav">
+      <button data-panel="chats" class="on"><span data-i="chat"></span><em>المحادثات</em><b id="cChats">0</b></button>
+      <button data-panel="tasks"><span data-i="check"></span><em>المهام</em><b id="cTasks">0</b></button>
+      <button data-panel="notes"><span data-i="note"></span><em>الملاحظات</em><b id="cNotes">0</b></button>
+      <button data-panel="memory"><span data-i="brain"></span><em>الذاكرة</em><b id="cMem">0</b></button>
     </nav>
+
+    <div id="smart" class="sb-smart"></div>
     <div id="panel" class="panel"></div>
-    <div class="side-foot">
+
+    <div class="sb-foot">
+      <div class="sb-stats" id="sbStats"></div>
       <button class="me" id="openSettings">
         <span class="avatar" id="meAvatar">ر</span>
-        <span class="me-t"><b id="meName">حسابي</b><small id="meModel">Gemini 2.5 Flash</small></span>
+        <span class="me-t"><b id="meName">حسابي</b><small id="meModel">الإعدادات والتخصيص</small></span>
         <span data-i="settings"></span>
       </button>
     </div>

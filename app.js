@@ -444,34 +444,79 @@ function dayGroup(t) {
   return 'أقدم';
 }
 function emptyState(ic, t) { return `<div class="empty">${icon(ic)}<span>${t}</span></div>`; }
+const PCOL = { general: '#3b82f6', coder: '#10b981', writer: '#f59e0b', translator: '#8b5cf6', teacher: '#ec4899', business: '#06b6d4' };
+function ago(t) { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return 'الآن'; if (m < 60) return m + ' د'; const h = Math.round(m / 60); if (h < 24) return h + ' س'; const d = Math.round(h / 24); return d < 30 ? d + ' ي' : new Date(t).toLocaleDateString('ar-SA-u-nu-latn', { month: 'short', day: 'numeric' }); }
+function hl(text, q) { const t = esc(text); if (!q) return t; const i = text.toLowerCase().indexOf(q.toLowerCase()); if (i < 0) return t; return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length)); }
+function snippet(c, q) {
+  if (q) { for (const v of c.view) { const t = v.text || ''; const i = t.toLowerCase().indexOf(q.toLowerCase()); if (i >= 0) return hl(t.slice(Math.max(0, i - 20), i + 60).replace(/\s+/g, ' '), q); } }
+  const last = [...c.view].reverse().find(v => v.text); return esc((last?.text || '').replace(/[#*`|>\n]+/g, ' ').slice(0, 80));
+}
+function chatRow(c, q) {
+  const pc = PCOL[[...c.view].reverse().find(v => v.persona)?.persona || 'general'];
+  return `<div class="crow ${c === S.current ? 'on' : ''} ${c.pinned ? 'pinned' : ''}" data-open="${c.id}" style="--pc:${pc}"><span class="dot"></span><span class="tx"><b data-rename="${c.id}">${hl(c.title, q)}</b><small>${snippet(c, q)}</small></span><span class="meta"><span>${ago(c.at)}</span><span class="ops"><button class="pinb" data-pin="${c.id}" title="تثبيت">${icon('pin')}</button><button class="del" data-delchat="${c.id}" title="حذف">${icon('trash')}</button></span></span></div>`;
+}
+function renderSmart() {
+  const box = $('#smart'); if (!box) return;
+  const q = ($('#searchBox').value || '').trim(); if (q) { box.innerHTML = ''; return; }
+  const cards = [];
+  const last = S.chats.find(c => c.view.length && c !== S.current);
+  if (last) cards.push(`<button class="sm-card" data-open="${last.id}" style="--c1:#3b82f6;--c2:#38bdf8"><span class="ic">${icon('reply')}</span><span class="tx"><b>تابع: ${esc(last.title)}</b><small>آخر نشاط ${ago(last.at)}</small></span></button>`);
+  const next = [...S.reminders].sort((a, b) => a.when - b.when)[0];
+  if (next) cards.push(`<button class="sm-card" data-go2="tasks" style="--c1:#ec4899;--c2:#8b5cf6"><span class="ic">${icon('bell')}</span><span class="tx"><b>${esc(next.text)}</b><small>${new Date(next.when).toLocaleString('ar-SA-u-nu-latn', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</small></span></button>`);
+  const open = S.tasks.filter(t => !t.done);
+  if (open.length) cards.push(`<button class="sm-card" data-ask="رتّب لي مهامي المفتوحة حسب الأولوية واقترح خطة لإنجازها اليوم" style="--c1:#10b981;--c2:#22d3ee"><span class="ic">${icon('sparkle')}</span><span class="tx"><b>رتّب ${open.length} ${open.length > 2 && open.length < 11 ? 'مهام' : 'مهمة'} بذكاء</b><small>${esc(open[0].title)}</small></span></button>`);
+  else if (!S.memory.length) cards.push(`<button class="sm-card" data-ask="عرّفني بنفسك واسألني 3 أسئلة قصيرة لتتعرف عليّ وتحفظ إجاباتي في الذاكرة" style="--c1:#f59e0b;--c2:#f97316"><span class="ic">${icon('sparkle')}</span><span class="tx"><b>خلّ رفيق يتعرّف عليك</b><small>يحفظ تفضيلاتك ليخدمك أفضل</small></span></button>`);
+  box.innerHTML = cards.length && S.panel === 'chats' ? `<div class="sm-h">للمتابعة</div>` + cards.slice(0, 2).join('') : '';
+}
+function renderStats() {
+  const el = $('#sbStats'); if (!el) return;
+  const today = new Date().toDateString();
+  const msgs = S.chats.reduce((n, c) => n + c.view.filter(v => v.role === 'user' && v.at && new Date(v.at).toDateString() === today).length, 0);
+  const done = S.tasks.filter(t => t.done).length, total = S.tasks.length;
+  el.innerHTML = `<div><b>${msgs}</b><small>رسائل اليوم</small></div><div><b>${done}/${total}</b><small>مهام منجزة</small></div><div><b>${S.memory.length}</b><small>في الذاكرة</small></div><div class="bar" title="نسبة الإنجاز"><i style="width:${total ? Math.round(done / total * 100) : 0}%"></i></div>`;
+}
+function renderCounts() {
+  const set = (id, n) => { const e = $(id); e.textContent = n; e.classList.toggle('zero', !n); };
+  set('#cChats', S.chats.filter(c => c.view.length).length); set('#cTasks', S.tasks.filter(t => !t.done).length); set('#cNotes', S.notes.length); set('#cMem', S.memory.length);
+}
 function renderPanel() {
   const p = $('#panel'), q = ($('#searchBox').value || '').trim();
-  document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.panel === S.panel));
-  const has = s => !q || String(s).includes(q);
+  document.querySelectorAll('#sbNav button').forEach(b => b.classList.toggle('on', b.dataset.panel === S.panel));
+  renderCounts(); renderSmart(); renderStats();
+  const has = s => !q || String(s).toLowerCase().includes(q.toLowerCase());
   let h = '';
+  if (q) {
+    const cs = S.chats.filter(c => c.view.length && (has(c.title) || c.view.some(v => has(v.text || ''))));
+    const ts = S.tasks.filter(t => has(t.title)), ns = S.notes.filter(n => has(n.title + ' ' + n.content)), ms = S.memory.filter(m => has(m.fact));
+    if (cs.length) h += `<div class="sres-h">${icon('chat')}المحادثات · ${cs.length}</div>` + cs.slice(0, 8).map(c => chatRow(c, q)).join('');
+    if (ts.length) h += `<div class="sres-h">${icon('check')}المهام · ${ts.length}</div>` + ts.map(t => `<div class="row ${t.done ? 'done' : ''}"><button class="cb" data-toggle="${t.id}">${icon('check')}</button><span class="t">${hl(t.title, q)}</span></div>`).join('');
+    if (ns.length) h += `<div class="sres-h">${icon('note')}الملاحظات · ${ns.length}</div>` + ns.map(n => `<div class="note"><b>${hl(n.title, q)}</b><p>${esc(n.content.slice(0, 140))}</p></div>`).join('');
+    if (ms.length) h += `<div class="sres-h">${icon('brain')}الذاكرة · ${ms.length}</div>` + ms.map(m => `<div class="row"><span class="t" style="white-space:normal">${hl(m.fact, q)}</span></div>`).join('');
+    if (!h) h = emptyState('search', `لا نتائج لـ «${esc(q)}»`) + `<button class="sm-card" data-ask="${esc(q)}" style="--c1:#3b82f6;--c2:#38bdf8;margin-top:6px"><span class="ic">${icon('sparkle')}</span><span class="tx"><b>اسأل رفيق عن «${esc(q)}»</b><small>ابدأ محادثة جديدة</small></span></button>`;
+    p.innerHTML = h; return;
+  }
   if (S.panel === 'chats') {
-    const list = S.chats.filter(c => c.view.length && (has(c.title) || c.view.some(v => has(v.text || '')))).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+    const list = S.chats.filter(c => c.view.length).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
     let g = '';
-    for (const c of list) { const gg = c.pinned ? 'المثبّتة' : dayGroup(c.at); if (gg !== g) { h += `<div class="grp">${gg}</div>`; g = gg; } h += `<div class="row ${c === S.current ? 'on' : ''} ${c.pinned ? 'pinned' : ''}" data-open="${c.id}"><span class="t" data-rename="${c.id}">${esc(c.title)}</span><button class="pinb" data-pin="${c.id}" title="تثبيت">${icon('pin')}</button><button class="del" data-delchat="${c.id}" title="حذف">${icon('trash')}</button></div>`; }
-    if (!list.length) h = emptyState('chat', q ? 'لا نتائج' : 'محادثاتك ستظهر هنا');
+    for (const c of list) { const gg = c.pinned ? 'المثبّتة' : dayGroup(c.at); if (gg !== g) { h += `<div class="grp">${gg}</div>`; g = gg; } h += chatRow(c); }
+    if (!list.length) h = emptyState('chat', 'ابدأ أول محادثة مع رفيق');
   } else if (S.panel === 'tasks') {
-    const open = S.tasks.filter(t => !t.done && has(t.title)), done = S.tasks.filter(t => t.done && has(t.title));
+    const open = S.tasks.filter(t => !t.done), done = S.tasks.filter(t => t.done);
     const row = t => `<div class="row ${t.done ? 'done' : ''}"><button class="cb" data-toggle="${t.id}">${icon('check')}</button><span class="t">${esc(t.title)}${t.due ? `<div class="s">${esc(t.due)}</div>` : ''}</span><button class="del" data-deltask="${t.id}">${icon('trash')}</button></div>`;
     h = `<form class="add" data-add="task"><input placeholder="أضف مهمة…"><button>${icon('plus')}</button></form>`;
-    if (S.reminders.length) h += `<div class="grp">التذكيرات القادمة</div>` + S.reminders.sort((a, b) => a.when - b.when).map(r => `<div class="row"><span class="cb" style="border:0;color:var(--acc)">${icon('bell')}</span><span class="t">${esc(r.text)}<div class="s">${new Date(r.when).toLocaleString('ar-SA-u-nu-latn', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</div></span><button class="del" data-delrem="${r.id}">${icon('trash')}</button></div>`).join('');
+    if (S.reminders.length) h += `<div class="grp">التذكيرات القادمة</div>` + [...S.reminders].sort((a, b) => a.when - b.when).map(r => `<div class="row"><span class="cb" style="border:0;color:var(--acc)">${icon('bell')}</span><span class="t">${esc(r.text)}<div class="s">${new Date(r.when).toLocaleString('ar-SA-u-nu-latn', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</div></span><button class="del" data-delrem="${r.id}">${icon('trash')}</button></div>`).join('');
     h += open.length ? `<div class="grp">قيد التنفيذ · ${open.length}</div>` + open.map(row).join('') : (S.reminders.length ? '' : emptyState('check', 'لا مهام. اكتبها هنا أو اطلبها من رفيق'));
     if (done.length) h += `<div class="grp">منجزة · ${done.length}</div>` + done.map(row).join('');
   } else if (S.panel === 'notes') {
-    const list = S.notes.filter(n => has(n.title + n.content));
-    h = list.length ? list.map(n => `<div class="note"><button class="del" data-delnote="${n.id}">${icon('trash')}</button><b>${esc(n.title)}</b><p>${esc(n.content)}</p></div>`).join('') : emptyState('note', 'اطلب من رفيق حفظ ملاحظة أو مسودة');
+    h = S.notes.length ? S.notes.map(n => `<div class="note"><button class="del" data-delnote="${n.id}">${icon('trash')}</button><b>${esc(n.title)}</b><p>${esc(n.content)}</p></div>`).join('') : emptyState('note', 'اطلب من رفيق حفظ ملاحظة أو مسودة');
   } else {
-    const list = S.memory.filter(m => has(m.fact));
-    h = `<form class="add" data-add="mem"><input placeholder="معلومة يتذكّرها رفيق…"><button>${icon('plus')}</button></form>` + (list.length ? list.map(m => `<div class="row"><span class="t" style="white-space:normal">${esc(m.fact)}</span><button class="del" data-delmem="${m.id}">${icon('trash')}</button></div>`).join('') : emptyState('brain', 'رفيق يحفظ هنا ما يعرفه عنك تلقائياً'));
+    h = `<form class="add" data-add="mem"><input placeholder="معلومة يتذكّرها رفيق…"><button>${icon('plus')}</button></form>` + (S.memory.length ? S.memory.map(m => `<div class="row"><span class="t" style="white-space:normal">${esc(m.fact)}</span><button class="del" data-delmem="${m.id}">${icon('trash')}</button></div>`).join('') : emptyState('brain', 'رفيق يحفظ هنا ما يعرفه عنك تلقائياً'));
   }
   p.innerHTML = h;
 }
 $('#panel').addEventListener('click', e => {
   const t = e.target.closest('button,[data-open]'); if (!t) return; const d = t.dataset;
+  if (d.ask) { $('#searchBox').value = ''; closeSide(); S.current = null; newChat(true); return send(d.ask); }
   if (d.delchat) { e.stopPropagation(); S.chats = S.chats.filter(c => c.id !== d.delchat); if (S.current?.id === d.delchat) { S.current = null; renderMessages(); } persistChat(); renderPanel(); return; }
   if (d.pin) { e.stopPropagation(); const c = S.chats.find(x => x.id === d.pin); c.pinned = !c.pinned; persistChat(); renderPanel(); return; }
   if (d.open) return openChat(d.open);
@@ -494,7 +539,15 @@ $('#panel').addEventListener('submit', e => {
   else { S.memory.push({ id: uid(), fact: v, at: Date.now() }); save('memory'); }
   renderPanel(); $('#panel input')?.focus();
 });
-document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { S.panel = b.dataset.panel; renderPanel(); });
+document.querySelectorAll('#sbNav button').forEach(b => b.onclick = () => { S.panel = b.dataset.panel; $('#searchBox').value = ''; renderPanel(); if ($('#app').classList.contains('collapsed')) $('#app').classList.remove('collapsed'); });
+$('#smart').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.open) return openChat(b.dataset.open);
+  if (b.dataset.go2) { S.panel = b.dataset.go2; return renderPanel(); }
+  if (b.dataset.ask) { closeSide(); S.current = null; newChat(true); send(b.dataset.ask); }
+});
+$('#sbVoice').onclick = () => { closeSide(); $('#voiceMode').click(); };
+document.addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); if (innerWidth <= 860) $('#app').classList.add('side-open'); $('#app').classList.remove('collapsed'); $('#searchBox').focus(); } });
 $('#searchBox').oninput = renderPanel;
 
 /* ---------- المرفقات ---------- */
@@ -539,7 +592,7 @@ function syncToggles() {
   const dark = t === 'dark' || (t === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
   document.querySelector('meta[name=theme-color]').content = dark ? '#0b0c0f' : '#f7f7f8';
   const pp = PERSONAS.find(p => p[0] === S.settings.persona) || PERSONAS[0]; $('#personaLabel').textContent = pp[1]; $('#personaBtn').classList.toggle('on', pp[0] !== 'general');
-  $('#modelLabel').textContent = modelTitle(); $('#meModel').textContent = modelTitle();
+  $('#modelLabel').textContent = modelTitle(); $('#sbModel').textContent = modelTitle() + ' · متصل';
   $('#meName').textContent = S.settings.userName || 'حسابي'; $('#meAvatar').textContent = (S.settings.userName || 'ر').trim()[0];
 }
 const saveSettings = () => { store.set('settings', S.settings); syncToggles(); };
@@ -575,7 +628,8 @@ document.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files
 /* ---------- الشريط الجانبي ---------- */
 const closeSide = () => $('#app').classList.remove('side-open');
 $('#openSide').onclick = () => innerWidth > 860 ? $('#app').classList.remove('collapsed') : $('#app').classList.add('side-open');
-$('#collapseSide').onclick = () => $('#app').classList.add('collapsed');
+$('#collapseSide').onclick = () => { $('#app').classList.toggle('collapsed'); store.set('rail', $('#app').classList.contains('collapsed')); };
+if (store.get('rail', false) && innerWidth > 860) $('#app').classList.add('collapsed');
 $('#scrim').onclick = closeSide;
 $('#newChat').onclick = () => newChat(); $('#newChatTop').onclick = () => newChat();
 
