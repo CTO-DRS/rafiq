@@ -14,6 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="ui.css">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -24,12 +25,12 @@
         <span class="sb-logo"><img src="av/avatar.png" alt=""><i></i></span>
         <span class="sb-name"><b>رفيق</b><small id="sbModel">Gemini 2.5 Flash</small></span>
       </div>
-      <button class="sb-ic" id="collapseSide" data-i="sidebar" title="تصغير القائمة"></button>
+      <button class="sb-ic" id="collapseSide" data-i="sidebar" aria-label="تصغير القائمة" title="تصغير القائمة"></button>
     </div>
 
     <div class="sb-actions">
       <button class="sb-new" id="newChat"><span data-i="plus"></span><em>محادثة جديدة</em><kbd>Ctrl K</kbd></button>
-      <button class="sb-voice" id="sbVoice" data-i="wave" title="محادثة صوتية"></button>
+      <button class="sb-voice" id="sbVoice" data-i="wave" aria-label="محادثة صوتية" title="محادثة صوتية"></button>
     </div>
 
     <label class="sb-search"><span data-i="search"></span><input id="searchBox" placeholder="ابحث في كل شيء…" autocomplete="off"><kbd>/</kbd></label>
@@ -59,7 +60,7 @@
     <header class="top">
       <div class="island fl">
         <div class="fl-side">
-          <button class="orbtn" id="openSide" data-i="menu2" title="القائمة"></button>
+          <button class="orbtn" id="openSide" data-i="menu2" aria-label="القائمة" title="القائمة"></button>
           <button class="orbtn" id="newChatTop" data-i="userplus" title="محادثة جديدة"></button>
         </div>
         <button class="who" id="modelPill" title="النموذج">
@@ -91,7 +92,7 @@
           <button type="button" class="chip-t" id="personaBtn" title="الشخصية"><span data-i="user"></span><span id="personaLabel">رفيق</span></button>
           <button type="button" class="chip-t" id="searchMode" title="البحث في الويب"><span data-i="globe"></span>بحث</button>
           <div class="grow"></div>
-          <button type="button" class="ib sm" id="micBtn" data-i="mic" title="إملاء صوتي"></button>
+          <button type="button" class="ib sm" id="micBtn" data-i="mic" aria-label="إملاء صوتي" title="إملاء صوتي"></button>
           <button type="button" class="ib sm" id="voiceMode" data-i="wave" title="محادثة صوتية"></button>
           <button type="submit" class="send" id="sendBtn" aria-label="إرسال"><span data-i="up"></span></button>
         </div>
@@ -99,6 +100,13 @@
       <div class="fine">رفيق قد يخطئ. تحقّق من المعلومات المهمة. <span id="privacyNote"></span></div>
     </div>
   </main>
+  <nav id="bottomNav" aria-label="التنقل الرئيسي">
+    <button data-act="home" class="on" aria-current="page"><span data-i="chat"></span>الرئيسية</button>
+    <button data-act="chats"><span data-i="note"></span>السجل</button>
+    <button data-act="new" class="bn-new" aria-label="محادثة جديدة"><span data-i="plus"></span></button>
+    <button data-act="tasks"><span data-i="check"></span>المهام</button>
+    <button data-act="settings"><span data-i="settings"></span>الإعدادات</button>
+  </nav>
 </div>
 
 <div id="modelMenu" class="menu" hidden></div>
@@ -152,5 +160,6 @@
 </dialog>
 <script src="safety.js"></script>
 <script src="app.js"></script>
+<script src="ui.js"></script>
 </body>
 </html>
