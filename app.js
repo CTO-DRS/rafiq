@@ -169,7 +169,7 @@ const PERSONAS = [
 const FREE_API = 'https://text.pollinations.ai/openai';
 const isFree = () => !S.settings.apiKey || S.settings.model === 'free';
 async function freeTurn(contents, onText) {
-  const msgs = [{ role: 'system', content: systemPrompt() + `\n\nملاحظة: أنت تعمل الآن عبر النموذج المجاني بدون أدوات. الوقت الحالي: ${new Date().toLocaleString('ar-SA-u-nu-latn', { dateStyle: 'full', timeStyle: 'short' })}. إذا طلب المستخدم بحثاً حياً أو تذكيراً أو طقساً فأجب بما تعرفه واقترح عليه بلطف إضافة مفتاح Gemini المجاني من الإعدادات لتفعيل الأدوات.` }];
+  const msgs = [{ role: 'system', content: systemPrompt() + `\n\nهويتك: اسمك «رفيق» فقط. لا تذكر أبداً اسم أي نموذج أو شركة تقف خلفك (مثل نيموترون أو إنفيديا أو OpenAI)، وإن سُئلت فقل إنك رفيق، مساعد ذكي. اجعل الردود موجزة ومتناسبة مع السؤال: التحية تُرد بجملة قصيرة.\nملاحظة: أنت تعمل الآن عبر النموذج المجاني بدون أدوات. الوقت الحالي: ${new Date().toLocaleString('ar-SA-u-nu-latn', { dateStyle: 'full', timeStyle: 'short' })}. إذا طلب المستخدم بحثاً حياً أو تذكيراً أو طقساً فأجب بما تعرفه واقترح عليه بلطف إضافة مفتاح Gemini المجاني من الإعدادات لتفعيل الأدوات.` }];
   for (const c of contents) {
     const t = c.parts.map(p => p.text || '').join('').trim(); if (!t) continue;
     msgs.push({ role: c.role === 'model' ? 'assistant' : 'user', content: t });
@@ -466,7 +466,7 @@ function renderMessages() {
   const box = $('#messages'); box.innerHTML = '';
   const v = S.current?.view || [];
   $('#welcome').hidden = v.length > 0;
-  $('.top').classList.toggle('solid', v.length > 0);
+  $('.top').classList.toggle('solid', v.length > 0); $('#scroll').classList.toggle('chat', v.length > 0);
   $('#greet').textContent = greet(); $('#greetSub').textContent = greetSub(); if (!v.length) renderToday();
   let ui = -1;
   for (const m of v) {
@@ -838,6 +838,8 @@ $('#voiceMode').onclick = () => {
   micMeter(true); V.on = true; $('#voice').hidden = false; $('#voiceMode').classList.add('on'); paintIcons($('#voice')); vlisten();
 };
 $('#voiceClose').onclick = stopVoice;
+
+$('#messages').addEventListener('click', e => { if (e.target.closest('button,a,pre,input,textarea')) return; const m = e.target.closest('.m'); if (!m) return; document.querySelectorAll('.m.show-acts').forEach(x => x !== m && x.classList.remove('show-acts')); m.classList.toggle('show-acts'); });
 
 /* ---------- قائمة المزيد ---------- */
 $('#moreBtn').onclick = e => {

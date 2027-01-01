@@ -736,3 +736,32 @@ svg{stroke-width:1.6;shape-rendering:geometricPrecision}
 .rb-a button{height:34px;padding:0 12px;border-radius:12px;font-size:13px;background:var(--surface-2);color:var(--fg-2);box-shadow:inset 0 0 0 1px var(--line)}
 .rb-a .pri{background:var(--acc);color:#0b1220;box-shadow:none;font-weight:600}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* ============ v9 balanced message sizing ============ */
+#messages{gap:14px}
+.m.b .c{width:fit-content;max-width:100%;padding:10px 14px 6px!important;border-radius:20px;border-start-end-radius:6px;font-size:15px;line-height:1.75}
+.m.b .c:has(table),.m.b .c:has(.code){width:100%}
+.bhead{gap:6px;margin-bottom:4px;font-size:11.5px}
+.bhead img,.bhead video{width:20px;height:20px;box-shadow:0 0 0 1px var(--acc-ring)}
+.bhead b{font-size:12.5px}
+.m.b .c p{margin:.15em 0 .5em}
+.m.b .c>p:last-of-type{margin-bottom:.2em}
+.acts{border-top:0!important;padding-top:0!important;margin-top:2px!important;margin-inline-start:-8px!important;gap:0}
+.acts button{width:30px;height:30px}
+.acts svg{width:15px;height:15px}
+.m.b:not(:last-child) .acts{opacity:0;height:0;overflow:hidden;margin:0!important;transition:opacity .15s}
+.m.b:not(:last-child):hover .acts,.m.b.show-acts .acts{opacity:1;height:auto;margin-top:2px!important}
+.m.u{padding:9px 15px;font-size:15px;max-width:82%}
+.uacts{position:static!important;justify-content:flex-end;margin-top:2px;opacity:0!important;height:0;overflow:hidden}
+.m.u:hover .uacts,.m.u.show-acts .uacts{opacity:1!important;height:auto}
+.m.u{display:flex;flex-direction:column}
+.followups{margin-top:6px}
+/* compact header inside chats */
+.top.solid .who-av,.top.solid .who-av video{width:54px!important;height:54px!important}
+.top.solid .who-av .live{width:15px;height:15px}
+.top.solid .orbtn{width:42px;height:42px}
+.top.solid .orbtn svg{width:19px;height:19px}
+.top.solid{padding-top:calc(10px + var(--safe-t))!important}
+#scroll.chat{padding-top:92px}
+#toasts{top:auto;bottom:calc(150px + var(--safe-b));flex-direction:column-reverse}
+@keyframes tin{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes tout{to{opacity:0;transform:translateY(10px) scale(.97)}}
