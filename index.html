@@ -96,7 +96,7 @@
           <button type="submit" class="send" id="sendBtn" aria-label="إرسال"><span data-i="up"></span></button>
         </div>
       </form>
-      <div class="fine">رفيق قد يخطئ. تحقّق من المعلومات المهمة.</div>
+      <div class="fine">رفيق قد يخطئ. تحقّق من المعلومات المهمة. <span id="privacyNote"></span></div>
     </div>
   </main>
 </div>
@@ -117,7 +117,7 @@
       <label for="apiKey">مفتاح Gemini API <small style="color:var(--mut);font-weight:400">(اختياري)</small></label>
       <div class="keyrow"><input id="apiKey" type="password" placeholder="AIza…" autocomplete="off" dir="ltr"><button type="button" class="ib sm" id="showKey" data-i="eye"></button></div>
       <button type="button" class="btn" id="testKey" style="flex:0 0 auto">اختبار المفتاح</button>
-      <p class="hint">رفيق يعمل بدون مفتاح عبر نموذج مجاني. لتفعيل البحث والطقس والتذكيرات وتحليل الصور، احصل على مفتاح مجاني من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. يُحفظ على جهازك فقط.</p>
+      <p class="hint">بدون مفتاح يعمل رفيق عبر Pollinations: رسائلك، وما يحقنه رفيق من ذاكرة ومهام واسم، تمر بخادم طرف ثالث لا يملكه المشروع وبلا عقد خصوصية معه، فلا ترسل ما لا تقبل مروره هناك. بمفتاحك تذهب الرسائل إلى Google Gemini مباشرة من متصفحك، ويُحفظ المفتاح على جهازك. لتفعيل البحث والطقس والتذكيرات وتحليل الصور احصل على مفتاح مجاني من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
     </div>
     <div class="field">
       <label for="model">النموذج</label>
@@ -130,6 +130,7 @@
       <div class="seg3" id="themeSeg"><button type="button" data-t="auto">تلقائي</button><button type="button" data-t="dark">داكن</button><button type="button" data-t="light">فاتح</button></div>
     </div>
     <details class="data"><summary>البيانات والخصوصية</summary>
+      <p class="hint">المحادثات والذاكرة والمهام والملاحظات والمفتاح محفوظة في متصفح هذا الجهاز. الوضع المجاني يرسل المحادثة وسياق الذاكرة والمهام إلى Pollinations. وضع المفتاح يرسلها إلى Google Gemini، والبحث والطقس والعملات وقراءة الروابط تتصل بخدماتها عند طلبها. أفعال الوكيل المدمرة والخارجية والحفظ التلقائي تمر ببطاقة موافقة قبل التنفيذ.</p>
       <div class="data-row">
         <button type="button" class="btn" id="exportData">تصدير</button>
         <label class="btn">استيراد<input type="file" id="importData" accept="application/json" hidden></label>
@@ -141,6 +142,15 @@
 </dialog>
 
 <div id="toast" hidden></div>
+<dialog id="approval" aria-labelledby="approvalTitle">
+  <div class="dlg">
+    <div class="dlg-h"><h2 id="approvalTitle">موافقة</h2></div>
+    <p class="hint">طلب رفيق تنفيذ هذا الإجراء. راجعه حرفياً قبل الموافقة:</p>
+    <div id="approvalDetail" class="approval-detail"></div>
+    <div class="dlg-f"><button type="button" class="btn" id="approvalNo">رفض</button><button type="button" class="btn primary" id="approvalOk">موافق</button></div>
+  </div>
+</dialog>
+<script src="safety.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
