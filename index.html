@@ -60,15 +60,15 @@
     <header class="top">
       <div class="island fl">
         <div class="fl-side">
-          <button class="orbtn" id="openSide" data-i="menu2" aria-label="القائمة" title="القائمة"></button>
-          <button class="orbtn" id="newChatTop" data-i="userplus" title="محادثة جديدة"></button>
+          <button class="orbtn" id="openSide" data-i="menu2" aria-label="القائمة الجانبية" title="القائمة الجانبية"></button>
         </div>
         <button class="who" id="modelPill" title="النموذج">
           <span class="who-av"><span class="ring"></span><video id="hdrAv" src="av/idle.mp4" poster="av/idle.jpg" autoplay loop muted playsinline></video><i class="live"></i></span>
-          <span class="who-st"><span id="statusText">جاهز</span><span id="modelLabel" hidden>Gemini</span></span>
+          <span class="who-st"><b class="who-name">رفيق</b><span id="statusText">جاهز</span><span id="modelLabel" hidden>Gemini</span></span>
         </button>
         <div class="fl-side end">
-          <button class="orbtn spark" id="moreBtn" data-i="sparkle" title="المزيد"></button>
+          <button class="orbtn" id="newChatTop" data-i="plus" aria-label="محادثة جديدة" title="محادثة جديدة"></button>
+          <button class="orbtn spark" id="moreBtn" data-i="sparkle" title="المزيد" hidden aria-hidden="true" tabindex="-1"></button>
         </div>
       </div>
     </header>
@@ -100,13 +100,6 @@
       <div class="fine">رفيق قد يخطئ. تحقّق من المعلومات المهمة. <span id="privacyNote"></span></div>
     </div>
   </main>
-  <nav id="bottomNav" aria-label="التنقل الرئيسي">
-    <button data-act="home" class="on" aria-current="page"><span data-i="chat"></span>الرئيسية</button>
-    <button data-act="chats"><span data-i="note"></span>السجل</button>
-    <button data-act="new" class="bn-new" aria-label="محادثة جديدة"><span data-i="plus"></span></button>
-    <button data-act="tasks"><span data-i="check"></span>المهام</button>
-    <button data-act="settings"><span data-i="settings"></span>الإعدادات</button>
-  </nav>
 </div>
 
 <div id="modelMenu" class="menu" hidden></div>

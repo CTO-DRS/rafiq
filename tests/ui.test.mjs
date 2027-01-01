@@ -11,22 +11,37 @@ t('لا طي أثناء الانشغال', () => assert.equal(ui.shouldFold({ bu
 t('لا طي مع التركيز', () => assert.equal(ui.shouldFold({ focused: true }), false));
 t('لا طي في الترحيب', () => assert.equal(ui.shouldFold({ welcome: true }), false));
 t('طي عند الخمول', () => assert.equal(ui.shouldFold({}), true));
-t('الشريط يختفي مع لوحة المفاتيح', () => assert.equal(ui.navVisible({ keyboard: true }), false));
-t('الشريط ظاهر بلا لوحة', () => assert.equal(ui.navVisible({}), true));
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+const js = readFileSync(new URL('../ui.js', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-t('شريط سفلي بخمسة أزرار', () => assert.equal((html.match(/data-act=/g) || []).length, 5));
-t('زر جديد موسوم لقارئ الشاشة', () => assert.ok(html.includes('aria-label="محادثة جديدة"')));
-t('تنقل موسوم', () => assert.ok(html.includes('aria-label="التنقل الرئيسي"')));
-t('أهداف لمس 48 على الأقل', () => assert.ok(css.includes('min-height:48px')));
+t('لا شريط سفلي في HTML أو CSS أو JS', () => {
+  for (const src of [html, css, js]) assert.ok(!src.includes('bottomNav') && !src.includes('data-act='));
+});
+t('رأس صغير: قائمة جانبية واسم ومحادثة جديدة', () => {
+  assert.ok(html.includes('aria-label="القائمة الجانبية"'));
+  assert.ok(html.includes('<b class="who-name">رفيق</b>'));
+  assert.ok(html.includes('id="newChatTop" data-i="plus" aria-label="محادثة جديدة"'));
+  assert.ok(css.includes('width:38px!important;height:38px!important'));
+});
+t('السجل والمهام والإعدادات داخل الجانبية', () => {
+  const side = html.slice(html.indexOf('<aside id="sidebar">'), html.indexOf('</aside>'));
+  assert.ok(side.includes('data-panel="chats"') && side.includes('>المحادثات<'));
+  assert.ok(side.includes('data-panel="tasks"') && side.includes('>المهام<'));
+  assert.ok(side.includes('id="openSettings"') && side.includes('الإعدادات والتخصيص'));
+});
+t('بطاقة كتابة واحدة بمرفق وصوت وإرسال', () => {
+  assert.equal((html.match(/id="composer"/g) || []).length, 1);
+  for (const id of ['fileInput', 'micBtn', 'sendBtn']) assert.ok(html.includes(`id="${id}"`));
+});
+t('أهداف لمس 48 على الأقل', () => assert.ok(css.includes('width:48px!important;height:48px!important')));
 t('حركة تحترم تقليل الحركة', () => assert.ok(css.includes('prefers-reduced-motion')));
 t('تركيز مرئي', () => assert.ok(css.includes(':focus-visible')));
-t('كاش يشمل طبقة الواجهة', () => assert.ok(sw.includes("'ui.css','ui.js'") && sw.includes('rafiq-v13')));
-// ميزانية بكسل هاتف 392x848: شريط 64 + بطاقة مطوية ~56 + هامش
-t('ميزانية بكسل: الكروم السفلي تحت 20٪ مطوياً', () => {
-  const chrome = 64 + 20 + 56 + 10;
-  assert.ok(chrome / 848 < 0.20, String(chrome / 848));
+t('كاش v14 يشمل طبقة الواجهة', () => assert.ok(sw.includes("'ui.css','ui.js'") && sw.includes('rafiq-v14')));
+// ميزانية بكسل هاتف 392x848: رأس 64 + بطاقة مطوية ~56 + هامش سفلي 10
+t('ميزانية بكسل: الكروم تحت 16٪ مطوياً', () => {
+  const chrome = 64 + 56 + 10;
+  assert.ok(chrome / 848 < 0.16, String(chrome / 848));
 });
 console.log(n + '/' + n);

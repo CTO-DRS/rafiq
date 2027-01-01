@@ -1,35 +1,23 @@
-/* رفيق — طبقة واجهة مشابهة للمساعد: شريط سفلي وبطاقة كتابة ذكية.
-   ملف مستقل لينتقل كما هو إلى تطبيق هاتفي لاحقاً (Capacitor/Flutter WebView). */
-:root{--nav-h:64px;--dock-r:26px}
-#bottomNav{display:none}
+/* رفيق — محادثة كاملة وبطاقة كتابة فقط، بلا شريط سفلي.
+   طبقة مستقلة لتنتقل كما هي إلى تطبيق هاتفي لاحقاً. */
+:root{--dock-r:26px}
+/* رأس صغير: قائمة جانبية، اسم رفيق، محادثة جديدة */
+.top{padding-top:calc(8px + var(--safe-t))!important}
+.island.fl{grid-template-columns:48px minmax(0,1fr) 48px!important;align-items:center}
+.fl-side{display:flex;align-items:center}
+.fl-side.end{justify-content:flex-end}
+#moreBtn{display:none!important}
+.who{flex-direction:row!important;align-items:center;justify-self:center;gap:9px!important;min-height:48px;padding:4px 10px!important;border-radius:999px}
+.who-av,.who-av video{width:38px!important;height:38px!important}
+.who-av .live{width:11px!important;height:11px!important}
+.who-st{display:flex!important;flex-direction:column;align-items:flex-start;gap:0;height:auto!important;opacity:1!important;line-height:1.15;text-align:start}
+.who-name{font-size:16px;font-weight:700;color:var(--fg)}
+.who-st #statusText{font-size:11.5px;color:var(--mut)}
+.who.busy .who-st #statusText{color:var(--acc)}
+#scroll{padding-top:calc(72px + var(--safe-t))!important}
+.dock{padding-bottom:calc(10px + var(--safe-b))!important}
 @media (max-width:860px){
-  #bottomNav{
-    position:fixed;inset-inline:12px;bottom:calc(10px + var(--safe-b));z-index:40;
-    height:var(--nav-h);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;
-    background:var(--glass);backdrop-filter:blur(22px) saturate(1.4);
-    border:1px solid var(--line-2);border-radius:22px;box-shadow:var(--sh);
-    transition:transform .28s var(--ease),opacity .28s var(--ease);
-  }
-  #bottomNav button{
-    min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-    color:var(--mut);font-size:11px;font-weight:500;border-radius:16px;position:relative;
-  }
-  #bottomNav button svg{width:21px;height:21px}
-  #bottomNav button.on{color:var(--fg)}
-  #bottomNav button.on::after{
-    content:"";position:absolute;bottom:5px;width:18px;height:3px;border-radius:3px;
-    background:linear-gradient(90deg,var(--acc),var(--acc-2));
-  }
-  #bottomNav .bn-new{
-    width:52px;height:52px;margin-inline:auto;border-radius:50%;color:#fff;
-    background:linear-gradient(135deg,var(--acc),var(--acc-2));
-    box-shadow:0 10px 24px -8px var(--acc-ring);transform:translateY(-10px);
-  }
-  #bottomNav .bn-new svg{width:24px;height:24px}
-  /* البطاقة فوق الشريط، والمحتوى يمر خلف الزجاج */
-  .dock{padding-bottom:calc(var(--nav-h) + 20px + var(--safe-b))}
-  body.nav-hidden #bottomNav{transform:translateY(calc(100% + 20px));opacity:0;pointer-events:none}
-  body.nav-hidden .dock{padding-bottom:calc(10px + var(--safe-b))}
+  .orbtn{width:48px!important;height:48px!important}
   /* طي بطاقة الكتابة عند التمرير أو الخمول، لا أثناء الكتابة */
   body.dock-folded #composer .bar,body.dock-folded #composer #attachPreview{display:none}
   body.dock-folded #composer{border-radius:999px}
@@ -38,5 +26,5 @@
 }
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:8px}
 @media (prefers-reduced-motion:reduce){
-  #bottomNav,#composer{transition:none!important}
+  #composer{transition:none!important}
 }
