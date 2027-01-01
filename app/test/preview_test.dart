@@ -113,10 +113,13 @@ Widget themed(Widget home) => MaterialApp(
     );
 
 void main() {
-  // معاينات محلية بخط نظام؛ في CI بلا الخط تُتخطى لا تفشل.
+  // معاينات ذهبية محلية: تعتمد خط نظام وملفات previews غير المرفوعة،
+  // فلا تعمل في CI. تشغيلها صريح: RAFIQ_GOLDENS=1 flutter test.
   final hasFont = File(
     '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf',
   ).existsSync();
+  final runGoldens =
+      Platform.environment['RAFIQ_GOLDENS'] == '1' && hasFont;
   setUpAll(() async { if (hasFont) await loadArabicFont(); });
 
   Future<void> phone(WidgetTester tester, Widget widget) async {
@@ -127,7 +130,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
   }
 
-  testWidgets('preview welcome', (tester) async {
+  testWidgets('preview welcome', skip: !runGoldens, (tester) async {
     await phone(tester, themed(const ChatScreen()));
     await expectLater(
       find.byType(ChatScreen),
@@ -135,7 +138,7 @@ void main() {
     );
   });
 
-  testWidgets('preview chat', (tester) async {
+  testWidgets('preview chat', skip: !runGoldens, (tester) async {
     await phone(
       tester,
       themed(
@@ -157,7 +160,7 @@ void main() {
     );
   });
 
-  testWidgets('preview drawer', (tester) async {
+  testWidgets('preview drawer', skip: !runGoldens, (tester) async {
     final store = MemoryStore(keys: FakeKeys(), blobs: FakeBlobs());
     await store.add('أحب القهوة العربية');
     await phone(tester, themed(ChatScreen(memory: store)));
@@ -169,7 +172,7 @@ void main() {
     );
   });
 
-  testWidgets('preview approval', (tester) async {
+  testWidgets('preview approval', skip: !runGoldens, (tester) async {
     final store = MemoryStore(keys: FakeKeys(), blobs: FakeBlobs());
     await phone(tester, themed(ChatScreen(memory: store)));
     await tester.enterText(find.byType(TextField), 'احفظ: اجتماعي الخميس');
@@ -183,7 +186,7 @@ void main() {
     );
   });
 
-  testWidgets('preview model settings', (tester) async {
+  testWidgets('preview model settings', skip: !runGoldens, (tester) async {
     final store = MemoryStore(keys: FakeKeys(), blobs: FakeBlobs());
     await phone(
       tester,
@@ -197,7 +200,7 @@ void main() {
     );
   });
 
-  testWidgets('preview streaming', (tester) async {
+  testWidgets('preview streaming', skip: !runGoldens, (tester) async {
     final store = MemoryStore(keys: FakeKeys(), blobs: FakeBlobs());
     await phone(
       tester,
@@ -218,7 +221,7 @@ void main() {
     );
   });
 
-  testWidgets('preview reminders drawer', (tester) async {
+  testWidgets('preview reminders drawer', skip: !runGoldens, (tester) async {
     SharedPreferences.setMockInitialValues({});
     final reminders =
         ReminderStore(keys: FakeKeys(), blobs: FakeBlobs());
@@ -251,7 +254,7 @@ void main() {
     );
   });
 
-  testWidgets('preview summary search chat', (tester) async {
+  testWidgets('preview summary search chat', skip: !runGoldens, (tester) async {
     SharedPreferences.setMockInitialValues({});
     await phone(
       tester,
